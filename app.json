@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "HealthLog by Suto",
+    "slug": "healthlog-by-suto",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "scheme": "healthlog",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#F6F7F1"
+    },
+    "android": {
+      "package": "com.sutohealth.healthlog",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-foreground.png",
+        "backgroundColor": "#1D4B39"
+      },
+      "allowBackup": false
+    },
+    "extra": {
+      "product": "HealthLog",
+      "publisher": "SutoHealth"
+    },
+    "androidNavigationBar": {
+      "backgroundColor": "#FDFEFB",
+      "barStyle": "dark-content"
+    },
+    "androidStatusBar": {
+      "backgroundColor": "#F6F7F1",
+      "barStyle": "dark-content"
+    }
+  }
+}
