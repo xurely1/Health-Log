@@ -85,7 +85,7 @@ export async function encryptPayload<T>(
     mode: CryptoJS.mode.CBC,
     padding: CryptoJS.pad.Pkcs7,
   });
-  const ciphertext = encrypted.ciphertext.toString(CryptoJS.enc.Base64);
+  const ciphertext = 'HLV1:' + encrypted.ciphertext.toString(CryptoJS.enc.Base64);
   const tag = CryptoJS.HmacSHA256(
     'healthlog-v1|' + userId + '|' + context + '|' + ivBase64 + '|' + ciphertext,
     keys.authentication,
@@ -100,6 +100,9 @@ export function decryptPayload<T>(
   payload: EncryptedPayload,
 ): T {
   const keys = splitKey(keyHex);
+  if (!payload.ciphertext.startsWith('HLV1:')) {
+    throw new Error('This entry uses an older HealthLog encryption format.');
+  }
   const expectedTag = CryptoJS.HmacSHA256(
     'healthlog-v1|' + userId + '|' + context + '|' + payload.iv + '|' + payload.ciphertext,
     keys.authentication,
@@ -110,7 +113,7 @@ export function decryptPayload<T>(
   }
 
   const iv = CryptoJS.enc.Base64.parse(payload.iv);
-  const ciphertext = CryptoJS.enc.Base64.parse(payload.ciphertext);
+  const ciphertext = CryptoJS.enc.Base64.parse(payload.ciphertext.slice(5));
   const params = CryptoJS.lib.CipherParams.create({ ciphertext });
   const decrypted = CryptoJS.AES.decrypt(params, keys.encryption, {
     iv,
