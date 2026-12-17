@@ -106,21 +106,21 @@ jobs:
 
       - name: Embed JavaScript bundle in debug APK
         run: |
-          # React Native excludes the default debug variant from JS bundling.
-          # An installable APK must contain index.android.bundle and must not require Metro.
+          # React Native normally skips JS bundling for the debug variant.
+          # This makes the installed APK self-contained and removes the Metro requirement.
           node <<'NODE'
           const fs = require('fs');
           const file = 'android/app/build.gradle';
           let gradle = fs.readFileSync(file, 'utf8');
-          if (!/react\\s*\\{/.test(gradle)) {
+          if (!/react\s*\{/.test(gradle)) {
             throw new Error('Could not locate the React Native Gradle configuration block.');
           }
-          if (/debuggableVariants\\s*=/.test(gradle)) {
-            gradle = gradle.replace(/debuggableVariants\\s*=\\s*\\[[^\\]]*\\]/, 'debuggableVariants = []');
+          if (/debuggableVariants\s*=/.test(gradle)) {
+            gradle = gradle.replace(/debuggableVariants\s*=\s*\[[^\]]*\]/, 'debuggableVariants = []');
           } else {
-            gradle = gradle.replace(/react\\s*\\{/, match => match + '\\n    debuggableVariants = []');
+            gradle = gradle.replace(/react\s*\{/, match => match + '\n    debuggableVariants = []');
           }
-          if (!/debuggableVariants\\s*=\\s*\\[\\]/.test(gradle)) {
+          if (!/debuggableVariants\s*=\s*\[\]/.test(gradle)) {
             throw new Error('Failed to enable JS bundling for the debug APK.');
           }
           fs.writeFileSync(file, gradle);
@@ -135,7 +135,11 @@ jobs:
           cd ..
           APK=android/app/build/outputs/apk/debug/app-debug.apk
           test -s "$APK"
-          unzip -Z1 "$APK" | grep -Eq '^assets/index\\.android\\.bundle
+          unzip -Z1 "$APK" | grep -Eq '^assets/index\.android\.bundle$'
+          echo "Verified embedded JavaScript bundle:"
+          unzip -l "$APK" | grep 'assets/index.android.bundle'
+          sha256sum "$APK"
+
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
         with:
