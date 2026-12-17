@@ -8,6 +8,7 @@ on:
     paths:
       - 'HealthLog_Codespaces_Repair_v0.4.zip'
       - '.github/workflows/android-apk.yml'
+      - 'mobile/**'
 
 permissions:
   contents: write
@@ -50,13 +51,19 @@ jobs:
         run: |
           test -s HealthLog_Codespaces_Repair_v0.4.zip
           unzip -o HealthLog_Codespaces_Repair_v0.4.zip -d .
+          # Overlay the account-backed mobile app maintained in the repository.
+          cp mobile/App.tsx App.tsx
+          mkdir -p src/lib
+          cp mobile/src/lib/supabase.ts src/lib/supabase.ts
+          cp mobile/src/lib/vault.ts src/lib/vault.ts
           # React Native 0.89's StatusBar typings do not accept backgroundColor.
           sed -i 's/ backgroundColor={C.background}//g' App.tsx
           node <<'NODE'
           const fs = require('fs');
           const path = 'app.json';
           const config = JSON.parse(fs.readFileSync(path, 'utf8'));
-          config.expo.version = '0.4.0';
+          config.expo.version = '0.5.0';
+          config.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER || 2);
           config.expo.splash.backgroundColor = '#FCFAF7';
           config.expo.android.adaptiveIcon.backgroundColor = '#FCFAF7';
           config.expo.androidNavigationBar.backgroundColor = '#FCFAF7';
@@ -80,6 +87,9 @@ jobs:
           # SDK 59 is currently distributed through Expo's next tag.
           # Let Expo select the matching Expo modules and React Native package versions.
           npx expo install expo@next --fix
+          npx expo install @supabase/supabase-js expo-secure-store expo-crypto react-native-url-polyfill
+          npm install crypto-js --no-audit --no-fund
+          npm install --save-dev @types/crypto-js --no-audit --no-fund
           npm install --save-dev 'typescript@~6.0.3' --no-audit --no-fund
           # TypeScript 6 resolves paths relative to tsconfig without baseUrl.
           node <<'NODE'
