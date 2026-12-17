@@ -15,7 +15,7 @@
 
 ## Login and data protection
 
-Phone-number OTP is wired to Supabase Auth. SMS delivery requires the SutoHealth Supabase Auth phone provider/Send SMS Hook to be configured with the MSG91 credentials in the Supabase Dashboard. No SMS-provider secret is embedded in the APK.
+Email OTP is wired directly to Supabase Auth. The app does not use MSG91 or SMS for login. In Supabase Dashboard, edit Authentication → Email Templates → Magic Link and make the message include the six-digit OTP variable `{{ .Token }}` (rather than only `{{ .ConfirmationURL }}`). Supabase's default SMTP is suitable only for testing with pre-authorized team email addresses; configure a custom SMTP sender before allowing general users to sign in.
 
 Supabase Auth sessions are persisted locally as encrypted AsyncStorage values, with a separate random storage key kept in Android SecureStore. Personal wellness, medication and workout payloads are encrypted on the device before upload. The private-vault passphrase is never sent to Supabase. The same passphrase is required to unlock the encrypted data on another device; if it is lost, those records cannot be decrypted.
 
@@ -48,4 +48,4 @@ GitHub Actions builds a standalone APK and verifies that `assets/index.android.b
 - [Latest Android builds](https://github.com/xurely1/Health-Log/actions/workflows/android-apk.yml)
 - [GitHub releases](https://github.com/xurely1/Health-Log/releases)
 
-Before public production release, finish the MSG91/Supabase Auth provider configuration, exercise real OTP delivery, test the encrypted session/vault recovery flow on a second device, verify database access isolation, review privacy and deletion flows, and implement biometric app locking where required.
+Before public production release, configure the Supabase email OTP template and custom SMTP sender, exercise real email OTP delivery, test the encrypted session/vault recovery flow on a second device, verify database access isolation, review privacy and deletion flows, and implement biometric app locking where required.
