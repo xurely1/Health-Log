@@ -44,7 +44,7 @@ jobs:
 
       - name: Install Android API 37 build tools
         run: |
-          sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+          sdkmanager --install "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
 
       - name: Restore complete HealthLog source
         run: |
