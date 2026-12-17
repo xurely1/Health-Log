@@ -15,7 +15,7 @@
 
 ## Login and data protection
 
-Email OTP is wired directly to Supabase Auth. The app does not use MSG91 or SMS for login. In Supabase Dashboard, edit Authentication → Email Templates → Magic Link and make the message include the six-digit OTP variable `{{ .Token }}` (rather than only `{{ .ConfirmationURL }}`). Supabase's default SMTP is suitable only for testing with pre-authorized team email addresses; configure a custom SMTP sender before allowing general users to sign in.
+Email OTP is wired directly to Supabase Auth. In Supabase Dashboard, edit Authentication → Email Templates → Magic Link and make the message include the six-digit OTP variable `{{ .Token }}` (rather than only `{{ .ConfirmationURL }}`). Supabase's default SMTP is suitable only for testing with pre-authorized team email addresses; configure a custom SMTP sender before allowing general users to sign in.
 
 Supabase Auth sessions are persisted locally as encrypted AsyncStorage values, with a separate random storage key kept in Android SecureStore. Personal wellness, medication and workout payloads are encrypted on the device before upload. The private-vault passphrase is never sent to Supabase. The same passphrase is required to unlock the encrypted data on another device; if it is lost, those records cannot be decrypted.
 
