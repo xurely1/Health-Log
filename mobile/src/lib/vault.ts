@@ -128,3 +128,50 @@ export function decryptPayload<T>(
   }
   return parsed.value;
 }
+
+
+// Device-only Intimacy Journal key material.
+// The random pepper is held in OS secure storage; the encrypted journal itself
+// is kept only in local application storage and is never sent to Supabase.
+const intimacyPepperKey = (userId: string) => 'healthlog_intimacy_pepper_v1_' + userId;
+
+export async function getOrCreateIntimacyDeviceSecret(userId: string): Promise<string> {
+  const storageKey = intimacyPepperKey(userId);
+  const stored = await SecureStore.getItemAsync(storageKey);
+  if (stored) {
+    if (!/^[0-9a-f]{64}$/i.test(stored)) {
+      throw new Error('The private journal device key is invalid. The local journal cannot be unlocked.');
+    }
+    return stored;
+  }
+  const secret = bytesToWordArray(await Crypto.getRandomBytesAsync(32)).toString(CryptoJS.enc.Hex);
+  await SecureStore.setItemAsync(storageKey, secret);
+  return secret;
+}
+
+export async function getIntimacyDeviceSecret(userId: string): Promise<string | null> {
+  return SecureStore.getItemAsync(intimacyPepperKey(userId));
+}
+
+export async function clearIntimacyDeviceSecret(userId: string): Promise<void> {
+  await SecureStore.deleteItemAsync(intimacyPepperKey(userId));
+}
+
+export async function createIntimacySalt(): Promise<string> {
+  return bytesToWordArray(await Crypto.getRandomBytesAsync(16)).toString(CryptoJS.enc.Hex);
+}
+
+export function deriveIntimacyKey(userId: string, pin: string, salt: string, deviceSecret: string): string {
+  if (!/^\\d{6}$/.test(pin)) {
+    throw new Error('Use a 6-digit private journal PIN.');
+  }
+  if (!/^[0-9a-f]{32}$/i.test(salt) || !/^[0-9a-f]{64}$/i.test(deviceSecret)) {
+    throw new Error('The private journal setup is incomplete.');
+  }
+  const derived = CryptoJS.PBKDF2(pin + '|' + deviceSecret, 'HealthLog private intimacy journal v1:' + userId + ':' + salt, {
+    keySize: 64 / 4,
+    iterations: 350000,
+    hasher: CryptoJS.algo.SHA256,
+  });
+  return derived.toString(CryptoJS.enc.Hex);
+}
