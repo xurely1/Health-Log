@@ -32,6 +32,16 @@
     "androidStatusBar": {
       "backgroundColor": "#F6F7F1",
       "barStyle": "dark-content"
-    }
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow Health Log to record your route only while a GPS workout you start is active.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ]
+    ]
   }
 }
