@@ -9,6 +9,7 @@ on:
       - 'HealthLog_Codespaces_Repair_v0.4.zip'
       - '.github/workflows/android-apk.yml'
       - 'mobile/**'
+      - 'app.json'
 
 permissions:
   contents: write
