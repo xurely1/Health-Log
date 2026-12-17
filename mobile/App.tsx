@@ -1,4 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
+import * as TaskManager from 'expo-task-manager';
 import {
   ActivityIndicator,
   Alert,
@@ -66,13 +69,118 @@ type WellnessPayload = {
 type WellnessEntry = WellnessPayload & { id: string; date: string; createdAt: string };
 type MedicationPayload = { name: string; dose: string; schedule: string };
 type MedicationEntry = MedicationPayload & { id: string; status: string; createdAt: string; todayOutcome?: 'taken' | 'skipped' };
+type WorkoutGpsPoint = { latitude: number; longitude: number; timestamp: number; accuracy?: number };
 type WorkoutPayload = {
   type: string;
   durationMinutes: number;
+  activeTimeSeconds?: number;
   intensity: 'Light' | 'Moderate' | 'Vigorous';
   distanceKm?: number;
+  estimatedCaloriesKcal?: number;
+  trackingSource?: 'manual' | 'gps';
+  gpsRoute?: WorkoutGpsPoint[];
   notes: string;
 };
+type GpsWorkoutDraft = {
+  type: string;
+  intensity: 'Light' | 'Moderate' | 'Vigorous';
+  bodyWeightKg: number;
+  startedAt: string;
+  lastResumedAt: string | null;
+  activeTimeSeconds: number;
+  status: 'recording' | 'paused';
+  points: WorkoutGpsPoint[];
+};
+type StoredGpsSession = { userId: string; payload: EncryptedPayload };
+const GPS_TASK_NAME = 'HEALTHLOG_USER_STARTED_WORKOUT_GPS';
+const GPS_SESSION_STORAGE_KEY = 'healthlog_active_gps_workout_v1';
+
+function gpsSegmentKm(a: WorkoutGpsPoint, b: WorkoutGpsPoint): number {
+  const radians = (n: number) => n * Math.PI / 180;
+  const dLat = radians(b.latitude - a.latitude);
+  const dLon = radians(b.longitude - a.longitude);
+  const lat1 = radians(a.latitude);
+  const lat2 = radians(b.latitude);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function gpsDistanceKm(points: WorkoutGpsPoint[]): number {
+  let total = 0;
+  let previous: WorkoutGpsPoint | null = null;
+  for (const point of points) {
+    if (point.accuracy !== undefined && point.accuracy > 35) continue;
+    if (previous) {
+      const seconds = Math.max(1, (point.timestamp - previous.timestamp) / 1000);
+      const segment = gpsSegmentKm(previous, point);
+      if (segment >= 0.003 && segment * 1000 / seconds <= 45) total += segment;
+    }
+    previous = point;
+  }
+  return Math.round(total * 100) / 100;
+}
+
+function estimateActiveCalories(type: string, intensity: 'Light' | 'Moderate' | 'Vigorous', seconds: number, weightKg: number): number {
+  const mets: Record<string, number> = {
+    Walking: 4, Running: 7.5, Strength: 5, Cycling: 7, Swimming: 6,
+    Yoga: 2.5, 'Rock climbing': 8, Sports: 6.5, Other: 4.5,
+  };
+  const factor = intensity === 'Light' ? 0.85 : intensity === 'Vigorous' ? 1.15 : 1;
+  const met = (mets[type] ?? 4.5) * factor;
+  return Math.max(0, Math.round(((met - 1) * 3.5 * weightKg / 200) * (seconds / 60)));
+}
+
+async function loadGpsDraft(userId: string, key: string): Promise<GpsWorkoutDraft | null> {
+  const raw = await AsyncStorage.getItem(GPS_SESSION_STORAGE_KEY);
+  if (!raw) return null;
+  const stored = JSON.parse(raw) as StoredGpsSession;
+  if (stored.userId !== userId) return null;
+  return decryptPayload<GpsWorkoutDraft>(userId, key, 'gps-workout-session', stored.payload);
+}
+
+async function saveGpsDraft(userId: string, key: string, draft: GpsWorkoutDraft): Promise<void> {
+  const payload = await encryptPayload(userId, key, 'gps-workout-session', draft);
+  await AsyncStorage.setItem(GPS_SESSION_STORAGE_KEY, JSON.stringify({ userId, payload } satisfies StoredGpsSession));
+}
+
+// The top-level task only persists encrypted route points. Raw GPS coordinates
+// are never written to local storage or sent to the server unencrypted.
+TaskManager.defineTask(GPS_TASK_NAME, async ({ data, error }) => {
+  if (error || !data) return;
+  try {
+    const locations = (data as { locations?: Location.LocationObject[] }).locations ?? [];
+    if (!locations.length) return;
+    const raw = await AsyncStorage.getItem(GPS_SESSION_STORAGE_KEY);
+    if (!raw) return;
+    const stored = JSON.parse(raw) as StoredGpsSession;
+    const key = await getStoredVaultKey(stored.userId);
+    if (!key) return;
+    const draft = decryptPayload<GpsWorkoutDraft>(stored.userId, key, 'gps-workout-session', stored.payload);
+    if (draft.status !== 'recording') return;
+    const points = locations.map((loc) => ({
+      latitude: loc.coords.latitude,
+      longitude: loc.coords.longitude,
+      timestamp: loc.timestamp,
+      accuracy: loc.coords.accuracy ?? undefined,
+    }));
+    const last = draft.points[draft.points.length - 1];
+    const accepted = points.filter((point) => !last || (
+      (point.timestamp - last.timestamp) / 1000 >= 4 &&
+      (gpsSegmentKm(last, point) >= 0.004 || (point.timestamp - last.timestamp) / 1000 >= 20)
+    ));
+    if (accepted.length) await saveGpsDraft(stored.userId, key, { ...draft, points: [...draft.points, ...accepted] });
+  } catch {
+    // Encryption/storage errors fail closed.
+  }
+});
+
+function formatActiveTime(seconds: number): string {
+  const n = Math.max(0, Math.floor(seconds));
+  const hours = Math.floor(n / 3600);
+  const minutes = Math.floor((n % 3600) / 60);
+  const remaining = n % 60;
+  return hours ? hours + 'h ' + String(minutes).padStart(2, '0') + 'm' : String(minutes).padStart(2, '0') + ':' + String(remaining).padStart(2, '0');
+}
 type WorkoutEntry = WorkoutPayload & { id: string; date: string; createdAt: string };
 type DoseEntry = { id: string; medication_id: string; scheduled_for: string; outcome: 'taken' | 'skipped'; logged_at: string };
 type AppointmentEntry = {
@@ -322,6 +430,8 @@ function ConsentScreen({ onAccept, onSignOut, busy, error }: { onAccept: () => v
           <View style={styles.policyBlock}>
             {[
               'Your wellness check-ins, personal medication tracker and workout logs are encrypted on your device before being sent to your account.',
+              'GPS is used only for a workout you explicitly start. Android shows an ongoing workout notification while route tracking runs. Route points are encrypted with your private vault; location updates stop when you pause or finish.',
+              'Estimated active calories use the activity, intensity, session time and weight you enter. The figures are estimates, not measured values.',
               'Your private vault passphrase is never uploaded. Use the same passphrase to unlock your records on another device. If you lose it, the encrypted records cannot be recovered.',
               'SutoHealth appointment history is separate and contains booking metadata only: doctor, date/time, reference and booking status.',
               'No consultation notes, diagnoses, prescriptions, lab reports or medical documents are stored in HealthLog.',
@@ -624,16 +734,237 @@ function MedicationScreen({
   );
 }
 
+function GpsWorkoutPanel({
+  userId,
+  vaultKey,
+  onSave,
+}: {
+  userId: string;
+  vaultKey: string;
+  onSave: (value: WorkoutPayload, date: string) => Promise<boolean>;
+}) {
+  const [activity, setActivity] = useState('Walking');
+  const [intensity, setIntensity] = useState<'Light' | 'Moderate' | 'Vigorous'>('Moderate');
+  const [weight, setWeight] = useState('');
+  const [draft, setDraft] = useState<GpsWorkoutDraft | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const saved = await loadGpsDraft(userId, vaultKey);
+        if (active) setDraft(saved);
+      } catch {
+        if (active) setError('Could not unlock the encrypted GPS workout session on this device.');
+      }
+    };
+    load();
+    const timer = setInterval(() => {
+      setNow(Date.now());
+      load();
+    }, 3000);
+    return () => { active = false; clearInterval(timer); };
+  }, [userId, vaultKey]);
+
+  const activeSeconds = draft
+    ? draft.activeTimeSeconds + (draft.status === 'recording' && draft.lastResumedAt
+      ? Math.max(0, (now - new Date(draft.lastResumedAt).getTime()) / 1000)
+      : 0)
+    : 0;
+  const distance = draft ? gpsDistanceKm(draft.points) : 0;
+  const calories = draft ? estimateActiveCalories(draft.type, draft.intensity, activeSeconds, draft.bodyWeightKg) : 0;
+
+  const start = async () => {
+    if (Platform.OS !== 'android') {
+      Alert.alert('GPS workout', 'GPS workout recording is currently enabled in the Android app. Manual workout logging is still available on this device.');
+      return;
+    }
+    const kg = Number(weight);
+    if (!Number.isFinite(kg) || kg < 25 || kg > 250) {
+      Alert.alert('Body weight needed', 'Enter your weight between 25 and 250 kg to estimate active calories. It is kept only in this encrypted, in-progress session.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      if (!(await Location.hasServicesEnabledAsync())) throw new Error('Turn on your phone location services to start GPS tracking.');
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) throw new Error('Precise location permission is required for route tracking. You can still log a workout manually.');
+      const newDraft: GpsWorkoutDraft = {
+        type: activity,
+        intensity,
+        bodyWeightKg: kg,
+        startedAt: new Date().toISOString(),
+        lastResumedAt: new Date().toISOString(),
+        activeTimeSeconds: 0,
+        status: 'recording',
+        points: [],
+      };
+      await saveGpsDraft(userId, vaultKey, newDraft);
+      await Location.startLocationUpdatesAsync(GPS_TASK_NAME, {
+        accuracy: Location.Accuracy.BestForNavigation,
+        timeInterval: 5000,
+        distanceInterval: 5,
+        pausesUpdatesAutomatically: false,
+        foregroundService: {
+          notificationTitle: 'Health Log · GPS workout active',
+          notificationBody: 'Your route is being recorded. Return to Health Log to pause or finish.',
+          killServiceOnDestroy: false,
+        },
+      });
+      setDraft(newDraft);
+    } catch (e) {
+      setError(errorMessage(e));
+      await AsyncStorage.removeItem(GPS_SESSION_STORAGE_KEY).catch(() => undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pause = async () => {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      const elapsed = draft.activeTimeSeconds + (draft.status === 'recording' && draft.lastResumedAt
+        ? Math.max(0, (Date.now() - new Date(draft.lastResumedAt).getTime()) / 1000)
+        : 0);
+      const paused: GpsWorkoutDraft = { ...draft, status: 'paused', lastResumedAt: null, activeTimeSeconds: elapsed };
+      if (await Location.hasStartedLocationUpdatesAsync(GPS_TASK_NAME)) await Location.stopLocationUpdatesAsync(GPS_TASK_NAME);
+      await saveGpsDraft(userId, vaultKey, paused);
+      setDraft(paused);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resume = async () => {
+    if (!draft) return;
+    setBusy(true);
+    try {
+      if (!(await Location.hasServicesEnabledAsync())) throw new Error('Turn on location services to resume.');
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (!permission.granted) throw new Error('Location permission is required to resume.');
+      const resumed: GpsWorkoutDraft = { ...draft, status: 'recording', lastResumedAt: new Date().toISOString() };
+      await saveGpsDraft(userId, vaultKey, resumed);
+      await Location.startLocationUpdatesAsync(GPS_TASK_NAME, {
+        accuracy: Location.Accuracy.BestForNavigation,
+        timeInterval: 5000,
+        distanceInterval: 5,
+        pausesUpdatesAutomatically: false,
+        foregroundService: {
+          notificationTitle: 'Health Log · GPS workout active',
+          notificationBody: 'Your route is being recorded. Return to Health Log to pause or finish.',
+          killServiceOnDestroy: false,
+        },
+      });
+      setDraft(resumed);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stopAndSave = async () => {
+    if (!draft) return;
+    setBusy(true);
+    setError('');
+    try {
+      const elapsed = draft.activeTimeSeconds + (draft.status === 'recording' && draft.lastResumedAt
+        ? Math.max(0, (Date.now() - new Date(draft.lastResumedAt).getTime()) / 1000)
+        : 0);
+      const finalDraft = { ...draft, status: 'paused' as const, lastResumedAt: null, activeTimeSeconds: elapsed };
+      if (await Location.hasStartedLocationUpdatesAsync(GPS_TASK_NAME)) await Location.stopLocationUpdatesAsync(GPS_TASK_NAME);
+      await saveGpsDraft(userId, vaultKey, finalDraft);
+      const km = gpsDistanceKm(finalDraft.points);
+      const caloriesKcal = estimateActiveCalories(finalDraft.type, finalDraft.intensity, elapsed, finalDraft.bodyWeightKg);
+      const payload: WorkoutPayload = {
+        type: finalDraft.type,
+        durationMinutes: Math.max(1, Math.round(elapsed / 60)),
+        activeTimeSeconds: Math.round(elapsed),
+        intensity: finalDraft.intensity,
+        distanceKm: km > 0 ? km : undefined,
+        estimatedCaloriesKcal: caloriesKcal,
+        trackingSource: 'gps',
+        gpsRoute: finalDraft.points,
+        notes: 'GPS route recorded on this device.',
+      };
+      const saved = await onSave(payload, todayKey());
+      if (saved) {
+        await AsyncStorage.removeItem(GPS_SESSION_STORAGE_KEY);
+        setDraft(null);
+      } else {
+        setDraft(finalDraft);
+        setError('Your GPS workout is safely preserved on this device. Try saving again when online.');
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card>
+      <Heading title="GPS activity tracker" />
+      {!draft ? (
+        <>
+          <Text style={styles.cardSubtitle}>For Free and Premium users. Start a workout to record route, distance, active time and estimated calories. Location is requested only when you start.</Text>
+          <Text style={styles.fieldLabel}>Activity</Text>
+          <View style={styles.chipWrap}>{workoutTypes.map((v) => <Chip key={v} label={v} active={activity === v} onPress={() => setActivity(v)} />)}</View>
+          <Text style={styles.fieldLabel}>Intensity</Text>
+          <View style={styles.chipWrap}>{(['Light', 'Moderate', 'Vigorous'] as const).map((v) => <Chip key={v} label={v} active={intensity === v} onPress={() => setIntensity(v)} />)}</View>
+          <Field label="Weight (kg) · to estimate active calories" value={weight} onChangeText={setWeight} placeholder="e.g. 70" keyboardType="decimal-pad" />
+          <Button title="Start GPS workout" onPress={start} busy={busy} />
+        </>
+      ) : (
+        <>
+          <View style={styles.headingRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.cardTitle}>{draft.type} · {draft.status === 'recording' ? 'Recording route' : 'Paused'}</Text>
+              <Text style={styles.cardSubtitle}>{draft.points.length} GPS points · {draft.intensity} intensity</Text>
+            </View>
+            <Text style={styles.trendBadge}>{draft.status === 'recording' ? 'LIVE' : 'PAUSED'}</Text>
+          </View>
+          <View style={styles.metricGrid}>
+            <View style={styles.metricCard}><Text style={styles.metricLabel}>Active time</Text><Text style={styles.metricValue}>{formatActiveTime(activeSeconds)}</Text></View>
+            <View style={styles.metricCard}><Text style={styles.metricLabel}>Distance</Text><Text style={styles.metricValue}>{distance.toFixed(2)} km</Text></View>
+            <View style={styles.metricCard}><Text style={styles.metricLabel}>Active kcal · est.</Text><Text style={styles.metricValue}>{calories}</Text></View>
+          </View>
+          <View style={styles.buttonRow}>
+            {draft.status === 'recording'
+              ? <Button title="Pause" onPress={pause} secondary busy={busy} />
+              : <Button title="Resume" onPress={resume} secondary busy={busy} />}
+            <Button title="Stop & save" onPress={stopAndSave} busy={busy} />
+          </View>
+          <Text style={styles.smallNote}>Your route is encrypted on this device and in your saved workout. Stop or pause to end location updates.</Text>
+        </>
+      )}
+      {error ? <Text style={styles.errorText}>{error}</Text> : null}
+      <Text style={styles.smallNote}>Calories are estimates using activity type, intensity, duration and the weight entered. GPS distance can vary with signal quality.</Text>
+    </Card>
+  );
+}
+
 function WorkoutsScreen({
   workouts,
   onAdd,
   onDelete,
   busy,
+  userId,
+  vaultKey,
 }: {
   workouts: WorkoutEntry[];
-  onAdd: (value: WorkoutPayload, date: string) => void;
+  onAdd: (value: WorkoutPayload, date: string) => Promise<boolean>;
   onDelete: (id: string) => void;
   busy: boolean;
+  userId: string;
+  vaultKey: string;
 }) {
   const [showForm, setShowForm] = useState(false);
   const [type, setType] = useState('Strength');
@@ -669,6 +1000,12 @@ function WorkoutsScreen({
   return (
     <ScrollView contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
       <AppHeader title="Workouts" subtitle="Your movement, your way." />
+      <View style={styles.greetingBlock}>
+        <Text style={styles.eyebrow}>FREE ACTIVITY TRACKER · FREE + PREMIUM</Text>
+        <Text style={styles.greeting}>Every move counts.</Text>
+        <Text style={styles.body}>Manual activity logging is free. GPS workouts add route, distance, active time and estimated active calories for both plans.</Text>
+      </View>
+      <GpsWorkoutPanel userId={userId} vaultKey={vaultKey} onSave={onAdd} />
       <View style={styles.greetingBlock}>
         <Text style={styles.eyebrow}>PERSONAL ACTIVITY LOG</Text>
         <Text style={styles.greeting}>Keep moving at your pace.</Text>
@@ -1053,8 +1390,8 @@ export default function App() {
     }
   };
 
-  const addWorkout = async (value: WorkoutPayload, date: string) => {
-    if (!session || !vaultKey) return;
+  const addWorkout = async (value: WorkoutPayload, date: string): Promise<boolean> => {
+    if (!session || !vaultKey) return false;
     setSaving(true);
     try {
       const encrypted = await encryptPayload(session.user.id, vaultKey, 'workout', value);
@@ -1066,9 +1403,11 @@ export default function App() {
       });
       if (error) throw error;
       setWorkouts((current) => [{ ...value, id: data, date, createdAt: new Date().toISOString() }, ...current]);
-      Alert.alert('Workout saved', 'Your workout is encrypted and saved to your account.');
+      Alert.alert('Workout saved', 'Your workout, GPS route and activity estimates are encrypted and saved to your account.');
+      return true;
     } catch (error) {
       Alert.alert('Could not save workout', errorMessage(error));
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1175,7 +1514,7 @@ export default function App() {
             {activeTab === 'Home' && <HomeScreen name={displayName} wellness={wellness} medications={medications} workouts={workouts} setTab={setActiveTab} />}
             {activeTab === 'Wellness' && <WellnessScreen entries={wellness} onSave={saveWellness} saving={saving} />}
             {activeTab === 'Medication' && <MedicationScreen medications={medications} onAdd={addMedication} onDose={logMedicationDose} onDelete={(id) => deleteRecord('medication', id)} busy={saving} />}
-            {activeTab === 'Workouts' && <WorkoutsScreen workouts={workouts} onAdd={addWorkout} onDelete={(id) => deleteRecord('workout', id)} busy={saving} />}
+            {activeTab === 'Workouts' && <WorkoutsScreen workouts={workouts} onAdd={addWorkout} onDelete={(id) => deleteRecord('workout', id)} busy={saving} userId={session.user.id} vaultKey={vaultKey} />}
             {activeTab === 'Appointments' && <AppointmentsScreen appointments={appointments} onRefresh={refreshAppointments} refreshing={false} />}
             {activeTab === 'Profile' && <ProfileScreen name={displayName} email={session.user.email ?? ''} onSaveName={saveProfileName} onExport={exportData} onClear={clearData} onSignOut={signOut} saving={profileSaving} />}
           </View>
