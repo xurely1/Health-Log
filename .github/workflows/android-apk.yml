@@ -171,4 +171,4 @@ jobs:
       - name: Show APK download link
         run: |
           echo "APK release: $APK_RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "Standalone account-backed app: Supabase email OTP (no MSG91/SMS), encrypted personal logs, workouts and booking metadata. Configure the Magic Link email template to include {{ .Token }} and set up custom SMTP for general-user delivery." >> "$GITHUB_STEP_SUMMARY"
+          echo "Standalone account-backed app: Supabase email OTP, encrypted personal logs, workouts and booking metadata. Configure the Magic Link email template to include {{ .Token }} and set up custom SMTP for general-user delivery." >> "$GITHUB_STEP_SUMMARY"
