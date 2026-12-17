@@ -75,6 +75,13 @@ jobs:
       - name: Install JavaScript dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Align packages to Expo SDK 59 beta
+        run: |
+          # SDK 59 is currently distributed through Expo's next tag.
+          # Let Expo select the matching Expo modules and React Native package versions.
+          npx expo install expo@next --fix
+          npm ls expo expo-modules-core react react-native react-native-safe-area-context --depth=1
+
       - name: Type-check application
         run: npm run typecheck
 
