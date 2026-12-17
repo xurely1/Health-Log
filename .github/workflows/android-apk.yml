@@ -152,44 +152,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="healthlog-test-${GITHUB_RUN_NUMBER}"
+          TAG="healthlog-test-$GITHUB_RUN_NUMBER"
           gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "HealthLog Android test APK #${GITHUB_RUN_NUMBER}" \
-            --notes "Standalone Android test APK built from commit ${GITHUB_SHA}. The JavaScript bundle is embedded; no Metro server is required. This is a preview build with sample data only. It is not connected to live SutoHealth patient records, and it does not provide clinical records or e-prescriptions." \
+            --title "HealthLog standalone Android APK #$GITHUB_RUN_NUMBER" \
+            --notes "Standalone Android test APK built from commit $GITHUB_SHA. The JavaScript bundle is embedded; no Metro server is required. This is a preview build with sample data only. It is not connected to live SutoHealth patient records, and it does not provide clinical records or e-prescriptions." \
             --prerelease
           echo "APK_RELEASE_URL=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_ENV"
 
       - name: Show APK download link
         run: |
           echo "APK release: $APK_RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "The APK is a test build. It uses sample data only." >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Verified embedded JavaScript bundle:"
-          unzip -l "$APK" | grep 'assets/index.android.bundle'
-          sha256sum "$APK"
-
-      - name: Upload APK as workflow artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: HealthLog-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Publish direct APK download in GitHub Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          TAG="healthlog-test-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "HealthLog Android test APK #${GITHUB_RUN_NUMBER}" \
-            --notes "Installable Android test APK built from commit ${GITHUB_SHA}. This is a preview build with sample data only. It is not connected to live SutoHealth patient records, and it does not provide clinical records or e-prescriptions." \
-            --prerelease
-          echo "APK_RELEASE_URL=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_ENV"
-
-      - name: Show APK download link
-        run: |
-          echo "APK release: $APK_RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "The APK is a test build. It uses sample data only." >> "$GITHUB_STEP_SUMMARY"
+          echo "This standalone APK includes the embedded JavaScript bundle and uses sample data only." >> "$GITHUB_STEP_SUMMARY"
