@@ -87,7 +87,14 @@ jobs:
           const file = 'tsconfig.json';
           const config = JSON.parse(fs.readFileSync(file, 'utf8'));
           delete config.compilerOptions.baseUrl;
-          fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\\n');
+          if (config.compilerOptions.paths) {
+            for (const [key, values] of Object.entries(config.compilerOptions.paths)) {
+              config.compilerOptions.paths[key] = values.map(value =>
+                value.startsWith('./') || value.startsWith('../') ? value : './' + value
+              );
+            }
+          }
+          fs.writeFileSync(file, JSON.stringify(config, null, 2));
           NODE
           npm ls expo expo-modules-core react react-native react-native-safe-area-context typescript --depth=1
 
