@@ -14,8 +14,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: healthlog-android-apk-standalone
-  cancel-in-progress: false
+  group: healthlog-android-apk-account-v1
+  cancel-in-progress: true
 
 jobs:
   build-apk:
