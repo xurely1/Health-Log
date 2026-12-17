@@ -99,14 +99,10 @@ function prettyHours(minutes: number): string {
   const m = minutes % 60;
   return h > 0 ? h + 'h' + (m ? ' ' + m + 'm' : '') : m + 'm';
 }
-function normalizeIndianPhone(input: string): string {
-  const trimmed = input.trim();
-  const digits = trimmed.replace(/\D/g, '');
-  if (trimmed.startsWith('+')) return '+' + digits;
-  if (digits.length === 10) return '+91' + digits;
-  if (digits.length === 12 && digits.startsWith('91')) return '+' + digits;
-  return '+' + digits;
+function normalizeEmail(input: string): string {
+  return input.trim().toLowerCase();
 }
+
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   return 'Something went wrong. Please try again.';
@@ -224,17 +220,17 @@ function EmptyState({ title, body }: { title: string; body: string }) {
 }
 
 function AuthScreen() {
-  const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
-  const [stage, setStage] = useState<'phone' | 'otp'>('phone');
+  const [stage, setStage] = useState<'email' | 'otp'>('email');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
   const sendOtp = async () => {
-    const normalized = normalizeIndianPhone(phone);
-    if (!/^\+[1-9]\d{7,14}$/.test(normalized)) {
-      setError('Enter a valid mobile number with country code. Indian 10-digit numbers are accepted.');
+    const normalized = normalizeEmail(email);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
+      setError('Enter a valid email address.');
       return;
     }
     setBusy(true);
@@ -242,18 +238,15 @@ function AuthScreen() {
     setNotice('');
     try {
       const { error: sendError } = await supabase.auth.signInWithOtp({
-        phone: normalized,
+        email: normalized,
         options: { shouldCreateUser: true },
       });
       if (sendError) throw sendError;
-      setPhone(normalized);
+      setEmail(normalized);
       setStage('otp');
-      setNotice('A one-time code has been requested for ' + normalized + '.');
+      setNotice('A one-time sign-in code has been requested for ' + normalized + '. Check your inbox and spam folder.');
     } catch (e) {
-      const message = errorMessage(e);
-      setError(message.toLowerCase().includes('phone') && message.toLowerCase().includes('provider')
-        ? 'Phone OTP is not enabled in the SutoHealth Supabase Auth settings yet. Configure the MSG91 SMS provider, then try again.'
-        : message);
+      setError(errorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -261,16 +254,16 @@ function AuthScreen() {
 
   const verifyOtp = async () => {
     if (!/^\d{6}$/.test(otp.trim())) {
-      setError('Enter the 6-digit verification code.');
+      setError('Enter the 6-digit verification code from your email.');
       return;
     }
     setBusy(true);
     setError('');
     try {
       const { error: verifyError } = await supabase.auth.verifyOtp({
-        phone: normalizeIndianPhone(phone),
+        email: normalizeEmail(email),
         token: otp.trim(),
-        type: 'sms',
+        type: 'email',
       });
       if (verifyError) throw verifyError;
     } catch (e) {
@@ -289,23 +282,23 @@ function AuthScreen() {
             <Wordmark />
             <View style={styles.kicker}><Text style={styles.kickerText}>YOUR PRIVATE WELLNESS SPACE</Text></View>
             <Text style={styles.heroTitle}>Your health, at your pace.</Text>
-            <Text style={styles.body}>Sign in with your mobile number. Your personal wellness, medication tracker and workout entries are private to your account.</Text>
-            {stage === 'phone' ? (
+            <Text style={styles.body}>Sign in with your email address. No SMS or MSG91 is used. Your personal wellness, medication tracker and workout entries are private to your account.</Text>
+            {stage === 'email' ? (
               <>
-                <Field label="Mobile number" value={phone} onChangeText={setPhone} placeholder="+91 98765 43210" keyboardType="phone-pad" />
-                <Button title="Send verification code" onPress={sendOtp} busy={busy} />
+                <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="default" />
+                <Button title="Send email verification code" onPress={sendOtp} busy={busy} />
               </>
             ) : (
               <>
                 <View style={styles.notice}><Text style={styles.noticeText}>{notice}</Text></View>
-                <Field label="6-digit verification code" value={otp} onChangeText={setOtp} placeholder="123456" keyboardType="number-pad" />
+                <Field label="6-digit email code" value={otp} onChangeText={setOtp} placeholder="123456" keyboardType="number-pad" />
                 <Button title="Verify and sign in" onPress={verifyOtp} busy={busy} />
-                <Button title="Change mobile number" onPress={() => { setStage('phone'); setOtp(''); setError(''); }} secondary />
+                <Button title="Change email address" onPress={() => { setStage('email'); setOtp(''); setError(''); }} secondary />
                 <Text style={styles.textActionCenter} onPress={sendOtp}>Resend code</Text>
               </>
             )}
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
-            <Text style={styles.smallNote}>Your OTP is handled by Supabase Auth and its configured SMS provider. Never share your code with anyone.</Text>
+            <Text style={styles.smallNote}>Sign-in codes are delivered through Supabase Auth email. Never share your code with anyone.</Text>
           </Card>
           <Text style={styles.disclaimer}>HealthLog is a personal organiser. It is not a diagnostic, emergency, prescribing or clinical-record service.</Text>
         </ScrollView>
@@ -750,7 +743,7 @@ function AppointmentCard({ item }: { item: AppointmentEntry }) {
 
 function ProfileScreen({
   name,
-  phone,
+  email,
   onSaveName,
   onExport,
   onClear,
@@ -758,7 +751,7 @@ function ProfileScreen({
   saving,
 }: {
   name: string;
-  phone: string;
+  email: string;
   onSaveName: (value: string) => void;
   onExport: () => void;
   onClear: () => void;
@@ -773,7 +766,7 @@ function ProfileScreen({
       <Card style={styles.profileCard}>
         <View style={styles.largeAvatar}><Text style={styles.largeAvatarText}>{(name?.[0] || 'H').toUpperCase()}</Text></View>
         <Text style={styles.profileName}>{name || 'HealthLog member'}</Text>
-        <Text style={styles.cardSubtitle}>{phone || 'Verified mobile account'}</Text>
+        <Text style={styles.cardSubtitle}>{email || 'Verified email account'}</Text>
         <View style={styles.encryptedPill}><Text style={styles.encryptedText}>PRIVATE VAULT · ENCRYPTED</Text></View>
       </Card>
       <Card>
@@ -883,7 +876,7 @@ export default function App() {
 
   const refreshAppointmentHistory = useCallback(async () => {
     const { data: linkData, error: linkError } = await supabase.rpc('healthlog_link_my_appointments');
-    if (linkError && !linkError.message.includes('verified_phone_required')) {
+    if (linkError && !linkError.message.includes('verified_contact_required')) {
       throw linkError;
     }
     const { data, error } = await supabase.rpc('healthlog_my_appointments');
@@ -1182,7 +1175,7 @@ export default function App() {
             {activeTab === 'Medication' && <MedicationScreen medications={medications} onAdd={addMedication} onDose={logMedicationDose} onDelete={(id) => deleteRecord('medication', id)} busy={saving} />}
             {activeTab === 'Workouts' && <WorkoutsScreen workouts={workouts} onAdd={addWorkout} onDelete={(id) => deleteRecord('workout', id)} busy={saving} />}
             {activeTab === 'Appointments' && <AppointmentsScreen appointments={appointments} onRefresh={refreshAppointments} refreshing={false} />}
-            {activeTab === 'Profile' && <ProfileScreen name={displayName} phone={session.user.phone ?? ''} onSaveName={saveProfileName} onExport={exportData} onClear={clearData} onSignOut={signOut} saving={profileSaving} />}
+            {activeTab === 'Profile' && <ProfileScreen name={displayName} email={session.user.email ?? ''} onSaveName={saveProfileName} onExport={exportData} onClear={clearData} onSignOut={signOut} saving={profileSaving} />}
           </View>
           <TabBar active={activeTab} onChange={setActiveTab} />
         </View>
