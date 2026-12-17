@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: healthlog-android-apk
+  group: healthlog-android-apk-standalone
   cancel-in-progress: false
 
 jobs:
@@ -115,7 +115,7 @@ jobs:
           if (!/react\s*\{/.test(gradle)) {
             throw new Error('Could not locate the React Native Gradle configuration block.');
           }
-          # Remove the commented template example, then add an active setting.
+          // Remove the commented template example, then add an active setting.
           gradle = gradle.replace(/^\s*\/\/\s*debuggableVariants\s*=.*$/gm, '');
           gradle = gradle.replace(/react\s*\{/, match => match + '\n    debuggableVariants = []');
           if (!/^\s*debuggableVariants\s*=\s*\[\]\s*$/m.test(gradle)) {
