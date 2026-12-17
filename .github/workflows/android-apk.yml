@@ -5,10 +5,12 @@ on:
   push:
     branches:
       - main
+      - feature/shared-gps-workout-tracking
     paths:
       - 'HealthLog_Codespaces_Repair_v0.4.zip'
       - '.github/workflows/android-apk.yml'
       - 'mobile/**'
+      - 'app.json'
 
 permissions:
   contents: write
@@ -164,7 +166,7 @@ jobs:
           gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
             --title "HealthLog standalone Android APK #$GITHUB_RUN_NUMBER" \
-            --notes "Standalone HealthLog Android test APK built from commit $GITHUB_SHA. The JavaScript bundle is embedded; no Metro server is required. The app uses Supabase phone OTP and account-backed, client-encrypted personal wellness, medication tracker and workout records. Phone OTP delivery requires the SutoHealth Supabase Auth SMS provider to be configured. Appointment history is booking metadata only. No clinical records, diagnoses, prescriptions or medical documents are supported." \
+            --notes "Standalone HealthLog Android test APK built from commit $GITHUB_SHA. The JavaScript bundle is embedded; no Metro server is required. The app uses Supabase email OTP, account-backed client-encrypted wellness, medication, workouts and user-started GPS route sessions. GPS routes are encrypted inside workout records; active calories are estimates. Phone OTP delivery requires the SutoHealth Supabase Auth SMS provider to be configured. Appointment history is booking metadata only. No clinical records, diagnoses, prescriptions or medical documents are supported." \
             --prerelease
           echo "APK_RELEASE_URL=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_ENV"
 
