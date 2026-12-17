@@ -9,7 +9,7 @@
 - **Home:** live summary based on your own saved check-ins, medication entries and workout history.
 - **Wellness:** daily mood, sleep, energy, stress, water and a short personal note.
 - **Medication:** a personal reminder list and dose history entered by the user. These are not prescriptions and are not verified or issued by a clinician.
-- **Workouts:** workout type, date, duration, intensity, optional distance and notes. Weekly activity totals are derived from entries the user records; the app does not guess calories.
+- **Workouts:** manual workout log plus user-started GPS sessions on Android. GPS sessions can record route points, calculate distance and active time, and estimate active calories using activity type, intensity and the body weight the user enters. Route points and session drafts are encrypted with the private vault before local storage or account upload. GPS permission is requested only after the user taps Start; the Android location foreground-service notification remains visible while tracking runs. The app does not request always-on/background location permission. Calorie output is an estimate, not a measured value.
 - **Appointments:** read-only SutoHealth booking metadata: doctor display name, date/time, booking reference, status and amount. Consultation intake and clinical content are not returned.
 - **Profile:** display name, export, consent withdrawal, personal-log deletion and sign-out.
 
@@ -39,7 +39,7 @@ HealthLog is a personal organiser. It is **not** an electronic medical record, c
 
 Do not add or store clinician-authored consultation notes, diagnoses, treatment plans, prescriptions, lab reports, medical images, clinical documents or clinician-written advice. The SutoHealth website's consultation-intake flow is separate and must not be mirrored into HealthLog.
 
-The optional intimacy journal remains disabled and hidden. Do not enable cloud storage for it. It must stay out of the app until encrypted local-only persistence, app-level device authentication/biometric locking, deletion/export controls and privacy review have been implemented and tested. No intimate content should be entered in the current APK.
+The optional 18+ Intimacy Journal is a separate planned Premium feature. The intended model is a one-time US$1 unlock or local-currency equivalent, not a subscription. It remains disabled until separate PIN protection, local-only encryption, device/biometric protection, export/deletion controls and privacy review have been implemented and tested. GPS activity tracking is a basic feature intended to be shared by both Free and Premium users. No intimate content should be entered in the current APK.
 
 ## Build
 
