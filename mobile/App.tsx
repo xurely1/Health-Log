@@ -1042,7 +1042,9 @@ function WorkoutsScreen({
             </View>
             <Text style={styles.workoutDuration}>{prettyHours(item.durationMinutes)}</Text>
           </View>
-          {item.distanceKm ? <Text style={styles.cardSubtitle}>Distance · {item.distanceKm} km</Text> : null}
+          {item.distanceKm ? <Text style={styles.cardSubtitle}>Distance · {item.distanceKm} km{item.trackingSource === 'gps' ? ' · GPS route saved' : ''}</Text> : null}
+          {item.activeTimeSeconds ? <Text style={styles.cardSubtitle}>Active time · {formatActiveTime(item.activeTimeSeconds)}</Text> : null}
+          {item.estimatedCaloriesKcal !== undefined ? <Text style={styles.cardSubtitle}>Estimated active calories · {item.estimatedCaloriesKcal} kcal</Text> : null}
           {item.notes ? <Text style={styles.noteText}>{item.notes}</Text> : null}
           <Text onPress={() => Alert.alert('Delete workout?', 'This permanently removes this workout entry.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(item.id) }])} style={styles.deleteLink}>Delete entry</Text>
         </Card>
