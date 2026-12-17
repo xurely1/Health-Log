@@ -87,7 +87,7 @@ jobs:
           # SDK 59 is currently distributed through Expo's next tag.
           # Let Expo select the matching Expo modules and React Native package versions.
           npx expo install expo@next --fix
-          npx expo install @supabase/supabase-js expo-secure-store expo-crypto react-native-url-polyfill @react-native-async-storage/async-storage
+          npx expo install @supabase/supabase-js expo-secure-store expo-crypto react-native-url-polyfill @react-native-async-storage/async-storage expo-location expo-task-manager
           npm install crypto-js --no-audit --no-fund
           npm install --save-dev @types/crypto-js --no-audit --no-fund
           npm install --save-dev 'typescript@~6.0.3' --no-audit --no-fund
