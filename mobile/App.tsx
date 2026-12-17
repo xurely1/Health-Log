@@ -149,6 +149,7 @@ function Field({
   onChangeText,
   placeholder,
   keyboardType,
+  autoCapitalize = 'sentences',
   secureTextEntry,
   multiline,
   maxLength,
@@ -157,7 +158,8 @@ function Field({
   value: string;
   onChangeText: (value: string) => void;
   placeholder?: string;
-  keyboardType?: 'default' | 'number-pad' | 'decimal-pad' | 'phone-pad';
+  keyboardType?: 'default' | 'email-address' | 'number-pad' | 'decimal-pad' | 'phone-pad';
+  autoCapitalize?: 'none' | 'sentences';
   secureTextEntry?: boolean;
   multiline?: boolean;
   maxLength?: number;
@@ -174,7 +176,7 @@ function Field({
         secureTextEntry={secureTextEntry}
         multiline={multiline}
         maxLength={maxLength}
-        autoCapitalize="sentences"
+        autoCapitalize={autoCapitalize}
         style={[styles.input, multiline && styles.inputMultiline]}
       />
     </View>
@@ -285,7 +287,7 @@ function AuthScreen() {
             <Text style={styles.body}>Sign in with your email address. No SMS or MSG91 is used. Your personal wellness, medication tracker and workout entries are private to your account.</Text>
             {stage === 'email' ? (
               <>
-                <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="default" />
+                <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
                 <Button title="Send email verification code" onPress={sendOtp} busy={busy} />
               </>
             ) : (
