@@ -4,7 +4,6 @@ import {
   Alert,
   Image,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -853,7 +852,6 @@ export default function App() {
   const [vaultError, setVaultError] = useState('');
   const [vaultHasData, setVaultHasData] = useState(false);
   const [vaultKey, setVaultKey] = useState('');
-  const [dataLoading, setDataLoading] = useState(false);
   const [dataError, setDataError] = useState('');
   const [profileSaving, setProfileSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<TabKey>('Home');
@@ -1252,7 +1250,6 @@ const styles = StyleSheet.create({
   greeting: { color: C.ink, fontSize: 27, lineHeight: 33, fontWeight: '900', letterSpacing: -0.7 },
   headingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 11, marginTop: 4 },
   heading: { color: C.ink, fontSize: 16, fontWeight: '900' },
-  textAction: { color: C.darkTerracotta, fontSize: 11, fontWeight: '900' },
   card: { backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: 19, padding: 15, marginBottom: 12 },
   cardTitle: { color: C.ink, fontSize: 14, fontWeight: '900' },
   cardSubtitle: { color: C.mutedText, fontSize: 11, lineHeight: 17, marginTop: 4 },
@@ -1277,7 +1274,6 @@ const styles = StyleSheet.create({
   tabIconActive: { color: C.darkTerracotta, fontWeight: '900' },
   tabLabel: { color: C.mutedText, fontSize: 8, marginTop: 1, fontWeight: '700' },
   tabLabelActive: { color: C.darkTerracotta, fontWeight: '900' },
-  cardFootnote: { color: C.mutedText, fontSize: 10, lineHeight: 15, marginTop: 9 },
   chartRow: { height: 121, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: 10 },
   chartCol: { flex: 1, alignItems: 'center', marginHorizontal: 4 },
   chartValue: { height: 14, fontSize: 8, color: C.mutedText, marginBottom: 4 },
@@ -1301,7 +1297,6 @@ const styles = StyleSheet.create({
   ratingText: { color: C.mutedText, fontSize: 12, fontWeight: '900' },
   trendBadge: { overflow: 'hidden', borderRadius: 16, backgroundColor: C.sage, paddingHorizontal: 9, paddingVertical: 6, color: C.darkTerracotta, fontSize: 9, fontWeight: '900' },
   noteText: { color: C.mutedText, fontSize: 11, lineHeight: 17, marginTop: 8 },
-  metricNote: { color: C.mutedText, fontSize: 9, marginTop: 3 },
   emptyState: { alignItems: 'center', padding: 24, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, borderRadius: 18, marginBottom: 12 },
   emptyIcon: { color: C.terracotta, fontSize: 28 },
   emptyTitle: { color: C.ink, fontWeight: '900', fontSize: 14, marginTop: 7 },
