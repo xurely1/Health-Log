@@ -80,7 +80,16 @@ jobs:
           # SDK 59 is currently distributed through Expo's next tag.
           # Let Expo select the matching Expo modules and React Native package versions.
           npx expo install expo@next --fix
-          npm ls expo expo-modules-core react react-native react-native-safe-area-context --depth=1
+          npm install --save-dev 'typescript@~6.0.3' --no-audit --no-fund
+          # TypeScript 6 resolves paths relative to tsconfig without baseUrl.
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'tsconfig.json';
+          const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+          delete config.compilerOptions.baseUrl;
+          fs.writeFileSync(file, JSON.stringify(config, null, 2) + '\\n');
+          NODE
+          npm ls expo expo-modules-core react react-native react-native-safe-area-context typescript --depth=1
 
       - name: Type-check application
         run: npm run typecheck
