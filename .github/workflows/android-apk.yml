@@ -1,0 +1,114 @@
+name: Build HealthLog Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'HealthLog_Codespaces_Repair_v0.4.zip'
+      - '.github/workflows/android-apk.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: healthlog-android-apk
+  cancel-in-progress: false
+
+jobs:
+  build-apk:
+    name: Build installable Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Check out HealthLog
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.13.0'
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 37 build tools
+        run: |
+          sdkmanager --install "platform-tools" "platforms;android-37" "build-tools;37.0.0"
+
+      - name: Restore complete HealthLog source
+        run: |
+          test -s HealthLog_Codespaces_Repair_v0.4.zip
+          unzip -o HealthLog_Codespaces_Repair_v0.4.zip -d .
+          # React Native 0.89's StatusBar typings do not accept backgroundColor.
+          sed -i 's/ backgroundColor={C.background}//g' App.tsx
+          node <<'NODE'
+          const fs = require('fs');
+          const path = 'app.json';
+          const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          config.expo.version = '0.4.0';
+          config.expo.splash.backgroundColor = '#FCFAF7';
+          config.expo.android.adaptiveIcon.backgroundColor = '#FCFAF7';
+          config.expo.androidNavigationBar.backgroundColor = '#FCFAF7';
+          config.expo.androidStatusBar.backgroundColor = '#FCFAF7';
+          if (config.expo.extra?.eas?.projectId) {
+            delete config.expo.extra.eas.projectId;
+            if (Object.keys(config.expo.extra.eas).length === 0) delete config.expo.extra.eas;
+          }
+          fs.writeFileSync(path, JSON.stringify(config, null, 2) + '\n');
+          NODE
+          test -f src/theme.ts
+          test -f src/types.ts
+          test -f assets/icon.png
+          test -f assets/adaptive-foreground.png
+
+      - name: Install JavaScript dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check application
+        run: npm run typecheck
+
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cd ..
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HealthLog-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish direct APK download in GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="healthlog-test-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "HealthLog Android test APK #${GITHUB_RUN_NUMBER}" \
+            --notes "Installable Android test APK built from commit ${GITHUB_SHA}. This is a preview build with sample data only. It is not connected to live SutoHealth patient records, and it does not provide clinical records or e-prescriptions." \
+            --prerelease
+          echo "APK_RELEASE_URL=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_ENV"
+
+      - name: Show APK download link
+        run: |
+          echo "APK release: $APK_RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "The APK is a test build. It uses sample data only." >> "$GITHUB_STEP_SUMMARY"
