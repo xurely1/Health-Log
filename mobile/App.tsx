@@ -284,7 +284,7 @@ function AuthScreen() {
             <Wordmark />
             <View style={styles.kicker}><Text style={styles.kickerText}>YOUR PRIVATE WELLNESS SPACE</Text></View>
             <Text style={styles.heroTitle}>Your health, at your pace.</Text>
-            <Text style={styles.body}>Sign in with your email address. No SMS or MSG91 is used. Your personal wellness, medication tracker and workout entries are private to your account.</Text>
+            <Text style={styles.body}>Sign in with your email address. Your personal wellness, medication tracker and workout entries are private to your account.</Text>
             {stage === 'email' ? (
               <>
                 <Field label="Email address" value={email} onChangeText={setEmail} placeholder="you@example.com" keyboardType="email-address" autoCapitalize="none" />
