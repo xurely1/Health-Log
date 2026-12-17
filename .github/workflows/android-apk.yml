@@ -115,13 +115,11 @@ jobs:
           if (!/react\s*\{/.test(gradle)) {
             throw new Error('Could not locate the React Native Gradle configuration block.');
           }
-          if (/debuggableVariants\s*=/.test(gradle)) {
-            gradle = gradle.replace(/debuggableVariants\s*=\s*\[[^\]]*\]/, 'debuggableVariants = []');
-          } else {
-            gradle = gradle.replace(/react\s*\{/, match => match + '\n    debuggableVariants = []');
-          }
-          if (!/debuggableVariants\s*=\s*\[\]/.test(gradle)) {
-            throw new Error('Failed to enable JS bundling for the debug APK.');
+          # Remove the commented template example, then add an active setting.
+          gradle = gradle.replace(/^\s*\/\/\s*debuggableVariants\s*=.*$/gm, '');
+          gradle = gradle.replace(/react\s*\{/, match => match + '\n    debuggableVariants = []');
+          if (!/^\s*debuggableVariants\s*=\s*\[\]\s*$/m.test(gradle)) {
+            throw new Error('Failed to actively enable JS bundling for the debug APK.');
           }
           fs.writeFileSync(file, gradle);
           NODE
