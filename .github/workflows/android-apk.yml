@@ -104,14 +104,66 @@ jobs:
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
 
-      - name: Build debug APK
+      - name: Embed JavaScript bundle in debug APK
+        run: |
+          # React Native excludes the default debug variant from JS bundling.
+          # An installable APK must contain index.android.bundle and must not require Metro.
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'android/app/build.gradle';
+          let gradle = fs.readFileSync(file, 'utf8');
+          if (!/react\\s*\\{/.test(gradle)) {
+            throw new Error('Could not locate the React Native Gradle configuration block.');
+          }
+          if (/debuggableVariants\\s*=/.test(gradle)) {
+            gradle = gradle.replace(/debuggableVariants\\s*=\\s*\\[[^\\]]*\\]/, 'debuggableVariants = []');
+          } else {
+            gradle = gradle.replace(/react\\s*\\{/, match => match + '\\n    debuggableVariants = []');
+          }
+          if (!/debuggableVariants\\s*=\\s*\\[\\]/.test(gradle)) {
+            throw new Error('Failed to enable JS bundling for the debug APK.');
+          }
+          fs.writeFileSync(file, gradle);
+          NODE
+          grep -n -A3 'react {' android/app/build.gradle
+
+      - name: Build standalone debug APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cd ..
-          test -s android/app/build/outputs/apk/debug/app-debug.apk
-          sha256sum android/app/build/outputs/apk/debug/app-debug.apk
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          test -s "$APK"
+          unzip -Z1 "$APK" | grep -Eq '^assets/index\\.android\\.bundle
+      - name: Upload APK as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HealthLog-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish direct APK download in GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="healthlog-test-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "HealthLog Android test APK #${GITHUB_RUN_NUMBER}" \
+            --notes "Standalone Android test APK built from commit ${GITHUB_SHA}. The JavaScript bundle is embedded; no Metro server is required. This is a preview build with sample data only. It is not connected to live SutoHealth patient records, and it does not provide clinical records or e-prescriptions." \
+            --prerelease
+          echo "APK_RELEASE_URL=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_ENV"
+
+      - name: Show APK download link
+        run: |
+          echo "APK release: $APK_RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "The APK is a test build. It uses sample data only." >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Verified embedded JavaScript bundle:"
+          unzip -l "$APK" | grep 'assets/index.android.bundle'
+          sha256sum "$APK"
 
       - name: Upload APK as workflow artifact
         uses: actions/upload-artifact@v4
