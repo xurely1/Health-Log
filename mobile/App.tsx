@@ -282,7 +282,7 @@ function AuthScreen() {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.authPage} keyboardShouldPersistTaps="handled">
           <Card style={styles.authCard}>
@@ -318,7 +318,7 @@ function ConsentScreen({ onAccept, onSignOut, busy, error }: { onAccept: () => v
   const [checked, setChecked] = useState(false);
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+      <StatusBar barStyle="dark-content" />
       <ScrollView contentContainerStyle={styles.authPage}>
         <Card style={styles.authCard}>
           <Wordmark />
@@ -370,7 +370,7 @@ function VaultScreen({
   const [showPassphrase, setShowPassphrase] = useState(false);
   return (
     <SafeAreaView style={styles.safe}>
-      <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.authPage} keyboardShouldPersistTaps="handled">
           <Card style={styles.authCard}>
@@ -1162,7 +1162,7 @@ export default function App() {
 
   if (!authReady || phase === 'loading') {
     return (
-      <SafeAreaProvider><SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" backgroundColor={C.background} /><View style={styles.loading}><ActivityIndicator size="large" color={C.terracotta} /><Text style={styles.loadingText}>Opening your private HealthLog…</Text></View></SafeAreaView></SafeAreaProvider>
+      <SafeAreaProvider><SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View style={styles.loading}><ActivityIndicator size="large" color={C.terracotta} /><Text style={styles.loadingText}>Opening your private HealthLog…</Text></View></SafeAreaView></SafeAreaProvider>
     );
   }
   if (phase === 'signed_out' || !session) return <SafeAreaProvider><AuthScreen /></SafeAreaProvider>;
@@ -1172,7 +1172,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safe}>
-        <StatusBar barStyle="dark-content" backgroundColor={C.background} />
+        <StatusBar barStyle="dark-content" />
         <View style={styles.appShell}>
           {dataError ? <Pressable onPress={() => setDataError('')} style={styles.errorBanner}><Text style={styles.errorBannerText}>{dataError}  ×</Text></Pressable> : null}
           {unreadableCount > 0 ? <View style={styles.notice}><Text style={styles.noticeText}>{unreadableCount} older encrypted item(s) could not be opened with this vault key. They were left untouched.</Text></View> : null}
