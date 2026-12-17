@@ -802,30 +802,22 @@ function decodeData(raw: any, userId: string, key: string) {
   const medications: MedicationEntry[] = [];
   const workouts: WorkoutEntry[] = [];
   const doses: DoseEntry[] = [];
-  let unreadable = 0;
+  const unreadable = 0;
 
   for (const row of raw?.wellness ?? []) {
     if (!String(row.ciphertext ?? '').startsWith('HLV1:')) continue;
-    try {
-      const value = decryptPayload<WellnessPayload>(userId, key, 'wellness', row as EncryptedPayload);
-      wellness.push({ ...value, id: row.id, date: row.date, createdAt: row.created_at });
-    } catch { unreadable += 1; }
+    const value = decryptPayload<WellnessPayload>(userId, key, 'wellness', row as EncryptedPayload);
+    wellness.push({ ...value, id: row.id, date: row.date, createdAt: row.created_at });
   }
   for (const row of raw?.medications ?? []) {
     if (row.entry_source !== 'patient' || row.status !== 'active' || !String(row.ciphertext ?? '').startsWith('HLV1:')) continue;
-    try {
-      const value = decryptPayload<MedicationPayload>(userId, key, 'medication', row as EncryptedPayload);
-      medications.push({ ...value, id: row.id, status: row.status, createdAt: row.created_at });
-    } catch { unreadable += 1; }
+    const value = decryptPayload<MedicationPayload>(userId, key, 'medication', row as EncryptedPayload);
+    medications.push({ ...value, id: row.id, status: row.status, createdAt: row.created_at });
   }
   for (const row of raw?.workouts ?? []) {
     if (!String(row.ciphertext ?? '').startsWith('HLV1:')) continue;
-    try {
-      const value = decryptPayload<WorkoutPayload>(userId, key, 'workout', row as EncryptedPayload);
-      workouts.push({ ...value, id: row.id, date: row.date, createdAt: row.created_at });
-    } catch {
-      // Other personal activity entry formats are left untouched and not displayed as workouts.
-    }
+    const value = decryptPayload<WorkoutPayload>(userId, key, 'workout', row as EncryptedPayload);
+    workouts.push({ ...value, id: row.id, date: row.date, createdAt: row.created_at });
   }
   for (const row of raw?.doses ?? []) doses.push(row as DoseEntry);
 
