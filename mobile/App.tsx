@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -314,7 +314,7 @@ function AuthScreen() {
   );
 }
 
-function ConsentScreen({ onAccept, onSignOut, busy }: { onAccept: () => void; onSignOut: () => void; busy: boolean }) {
+function ConsentScreen({ onAccept, onSignOut, busy, error }: { onAccept: () => void; onSignOut: () => void; busy: boolean; error: string }) {
   const [checked, setChecked] = useState(false);
   return (
     <SafeAreaView style={styles.safe}>
@@ -342,6 +342,7 @@ function ConsentScreen({ onAccept, onSignOut, busy }: { onAccept: () => void; on
             <View style={[styles.checkbox, checked && styles.checkboxOn]}>{checked ? <Text style={styles.checkboxTick}>✓</Text> : null}</View>
             <Text style={styles.consentText}>I have read and consent to HealthLog storing my encrypted personal wellness, medication tracker and activity data in my account.</Text>
           </Pressable>
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
           <Button title="Agree and continue" onPress={onAccept} disabled={!checked} busy={busy} />
           <Button title="Sign out" onPress={onSignOut} secondary />
           <Text style={styles.smallNote}>Consent is recorded with a policy version and timestamp. You can withdraw consent and clear these personal records from Profile.</Text>
@@ -804,19 +805,21 @@ function decodeData(raw: any, userId: string, key: string) {
   let unreadable = 0;
 
   for (const row of raw?.wellness ?? []) {
+    if (!String(row.ciphertext ?? '').startsWith('HLV1:')) continue;
     try {
       const value = decryptPayload<WellnessPayload>(userId, key, 'wellness', row as EncryptedPayload);
       wellness.push({ ...value, id: row.id, date: row.date, createdAt: row.created_at });
     } catch { unreadable += 1; }
   }
   for (const row of raw?.medications ?? []) {
-    if (row.entry_source !== 'patient' || row.status !== 'active') continue;
+    if (row.entry_source !== 'patient' || row.status !== 'active' || !String(row.ciphertext ?? '').startsWith('HLV1:')) continue;
     try {
       const value = decryptPayload<MedicationPayload>(userId, key, 'medication', row as EncryptedPayload);
       medications.push({ ...value, id: row.id, status: row.status, createdAt: row.created_at });
     } catch { unreadable += 1; }
   }
   for (const row of raw?.workouts ?? []) {
+    if (!String(row.ciphertext ?? '').startsWith('HLV1:')) continue;
     try {
       const value = decryptPayload<WorkoutPayload>(userId, key, 'workout', row as EncryptedPayload);
       workouts.push({ ...value, id: row.id, date: row.date, createdAt: row.created_at });
@@ -921,7 +924,7 @@ export default function App() {
       const { data: raw, error: dataLoadError } = await supabase.rpc('healthlog_get_my_data');
       if (dataLoadError) throw dataLoadError;
       const rows = raw ?? {};
-      const hasRecords = ['wellness', 'medications', 'workouts'].some((key) => Array.isArray(rows[key]) && rows[key].length > 0);
+      const hasRecords = ['wellness', 'medications', 'workouts'].some((key) => Array.isArray(rows[key]) && rows[key].some((row: any) => String(row.ciphertext ?? '').startsWith('HLV1:')));
       setVaultHasData(hasRecords);
 
       const storedKey = await getStoredVaultKey(current.user.id);
@@ -1171,7 +1174,7 @@ export default function App() {
     );
   }
   if (phase === 'signed_out' || !session) return <SafeAreaProvider><AuthScreen /></SafeAreaProvider>;
-  if (phase === 'consent') return <SafeAreaProvider><ConsentScreen onAccept={acceptConsent} onSignOut={signOut} busy={consentBusy} /></SafeAreaProvider>;
+  if (phase === 'consent') return <SafeAreaProvider><ConsentScreen onAccept={acceptConsent} onSignOut={signOut} busy={consentBusy} error={dataError} /></SafeAreaProvider>;
   if (phase === 'vault') return <SafeAreaProvider><VaultScreen hasData={vaultHasData} error={vaultError} onUnlock={unlockVault} onSignOut={signOut} busy={vaultBusy} /></SafeAreaProvider>;
 
   return (
