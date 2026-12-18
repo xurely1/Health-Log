@@ -19,7 +19,10 @@
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#1D4B39"
       },
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.health.READ_EXERCISE"
+      ]
     },
     "extra": {
       "product": "HealthLog",
@@ -32,6 +35,27 @@
     "androidStatusBar": {
       "backgroundColor": "#F6F7F1",
       "barStyle": "dark-content"
-    }
+    },
+    "ios": {
+      "bundleIdentifier": "com.sutohealth.healthlog"
+    },
+    "plugins": [
+      [
+        "react-native-health",
+        {
+          "healthSharePermission": "SutoWellnessAI reads your workout sessions from Apple Health only after you grant permission. Your data is used to organise your activity history.",
+          "isClinicalDataEnabled": false
+        }
+      ],
+      "react-native-health-connect",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 26
+          }
+        }
+      ]
+    ]
   }
 }
