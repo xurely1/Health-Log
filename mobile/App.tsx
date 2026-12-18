@@ -34,7 +34,7 @@ import {
   readHealthConnectWorkouts,
   syncGoogleHealthWorkouts,
   connectGoogleHealth,
-  type ImportedWearout,
+  type ImportedWorkout,
 } from "./src/lib/wearable-integrations";
 
 const WELLNESS_API_BASE_URL = "https://wellness.sutohealth.com";
@@ -649,7 +649,7 @@ function WorkoutsScreen({
   workouts: WorkoutEntry[];
   onAdd: (value: WorkoutPayload, date: string) => void;
   onDelete: (id: string) => void;
-  onImportWearable: (records: ImportedWearout[]) => Promise<number>;
+  onImportWearable: (records: ImportedWorkout[]) => Promise<number>;
   accessToken: string;
   busy: boolean;
 }) {
@@ -675,9 +675,16 @@ function WorkoutsScreen({
     void loadGoogleStatus();
     const handleUrl = (url: string) => {
       if (!url.startsWith('healthlog://google-health/connected')) return;
-      const parsed = Linking.parse(url);
-      const status = parsed.queryParams?.status;
-      const message = parsed.queryParams?.message;
+      let status: string | null = null;
+      let message: string | null = null;
+      try {
+        const parsed = new URL(url);
+        status = parsed.searchParams.get('status');
+        message = parsed.searchParams.get('message');
+      } catch {
+        setWearableMessage('Google Health returned an invalid connection link.');
+        return;
+      }
       if (status === 'connected') {
         setGoogleConnected(true);
         setWearableMessage('Google Health account connected. Import your recent workouts when you are ready.');
@@ -1230,7 +1237,7 @@ export default function App() {
     }
   };
 
-  const importWearableWorkouts = async (records: ImportedWearout[]) => {
+  const importWearableWorkouts = async (records: ImportedWorkout[]) => {
     if (!session || !vaultKey) return 0;
     const unique = records.filter((record) =>
       !workouts.some((existing) => existing.source === record.source && existing.sourceRecordId === record.sourceRecordId)
