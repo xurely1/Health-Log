@@ -34,6 +34,16 @@ The SutoHealth website's pre-consultation intake flow is separate. HealthLog mus
 
 These are proposed contracts, not live endpoints. Use existing SutoHealth appointment data only where the appointment is securely linked to the authenticated user.
 
+## Connected wearable integrations
+
+The account-backed Expo app in `mobile/App.tsx` includes foreground, user-initiated read-only workout import from Apple Health/HealthKit (iOS), Android Health Connect, and Fitbit/Pixel through the Google Health API. Provider/source IDs are retained in the encrypted workout payload to prevent repeated imports. The app does not request sleep, heart-rate, GPS-route or clinical scopes in this release.
+
+Native dependencies and entitlements are declared in `app.json`. Android requires RN 0.89+, Health Connect SDK support and minSdk 26. iOS requires a HealthKit entitlement and a signed build for `com.sutohealth.healthlog`. Changes to native packages, permissions or config plugins require a clean native rebuild; an OTA JavaScript update cannot enable the native integrations.
+
+Google Health tokens are held only by the SutoWellnessAI server, encrypted at rest. Add the Google OAuth client ID/secret and exact HTTPS callback URI to Vercel server-only environment variables. The mobile app uses only the user's Supabase access token to call those routes; no Google secret or refresh token is stored on device.
+
+The current CI workflow produces a debug-signed test APK only. It is not a Play Store release. Do not publish this APK to production until Health Connect's Play Console data-access declaration is approved, a signed release APK/AAB is built and verified, and real-device tests pass. Apple Health requires a separate signed iOS build and Apple Developer HealthKit capability approval.
+
 ## Security
 
 Use server-side authorization for every booking-history request. Never expose database service-role credentials in the app. The mobile app must not have direct access to private `booking` or `patient_portal` schemas. Keep personal wellness and medication logs isolated per user.
