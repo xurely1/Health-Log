@@ -1258,7 +1258,7 @@ export default function App() {
         };
         const encrypted = await encryptPayload(session.user.id, vaultKey, 'workout', value);
         const { data, error } = await supabase.rpc('healthlog_save_workout', {
-          p_activity_date: record.startedAt.slice(0, 10),
+          p_activity_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(record.startedAt)),
           p_ciphertext: encrypted.ciphertext,
           p_iv: encrypted.iv,
           p_tag: encrypted.tag,
@@ -1267,7 +1267,7 @@ export default function App() {
         saved.push({
           ...value,
           id: data,
-          date: record.startedAt.slice(0, 10),
+          date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(record.startedAt)),
           createdAt: new Date().toISOString(),
         });
       }
