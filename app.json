@@ -19,7 +19,8 @@
         "foregroundImage": "./assets/adaptive-foreground.png",
         "backgroundColor": "#1D4B39"
       },
-      "allowBackup": false
+      "allowBackup": false,
+      "permissions": []
     },
     "extra": {
       "product": "HealthLog",
@@ -32,6 +33,27 @@
     "androidStatusBar": {
       "backgroundColor": "#F6F7F1",
       "barStyle": "dark-content"
-    }
+    },
+    "ios": {
+      "bundleIdentifier": "com.sutohealth.healthlog",
+      "deploymentTarget": "16.4"
+    },
+    "plugins": [
+      [
+        "open-wearables",
+        {
+          "healthShareUsage": "SutoWellnessAI can read the activity and wellbeing data you choose from Apple Health to show your workouts and personal trends. Your data is sent to your SutoWellnessAI account.",
+          "healthUpdateUsage": "SutoWellnessAI does not write or edit your Apple Health records."
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "minSdkVersion": 29
+          }
+        }
+      ]
+    ]
   }
 }

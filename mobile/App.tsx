@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -26,6 +27,22 @@ import {
   getStoredVaultKey,
   storeVaultKey,
 } from './src/lib/vault';
+import {
+  configureOpenWearables,
+  OpenWearablesHealthSDK,
+  connectNativeHealthSource,
+  connectGoogleHealthAccount,
+  disconnectNativeHealthSource,
+  disconnectGoogleHealthAccount,
+  fetchSyncedWorkouts,
+  getNativeSyncStatus,
+  getWearableConnections,
+  refreshNativeSdkTokens,
+  type OpenWearablesConnection,
+  type OpenWearablesWorkout,
+} from './src/lib/open-wearables';
+
+const WELLNESS_API_BASE_URL = "https://wellness.sutohealth.com";
 
 const C = {
   ink: '#24201D',
@@ -72,6 +89,9 @@ type WorkoutPayload = {
   intensity: 'Light' | 'Moderate' | 'Vigorous';
   distanceKm?: number;
   notes: string;
+  source?: string;
+  sourceRecordId?: string;
+  sourceStartedAt?: string;
 };
 type WorkoutEntry = WorkoutPayload & { id: string; date: string; createdAt: string };
 type DoseEntry = { id: string; medication_id: string; scheduled_for: string; outcome: 'taken' | 'skipped'; logged_at: string };
@@ -628,14 +648,158 @@ function WorkoutsScreen({
   workouts,
   onAdd,
   onDelete,
+  onImportWearable,
+  accessToken,
   busy,
 }: {
   workouts: WorkoutEntry[];
   onAdd: (value: WorkoutPayload, date: string) => void;
   onDelete: (id: string) => void;
+  onImportWearable: (records: OpenWearablesWorkout[]) => Promise<number>;
+  accessToken: string;
   busy: boolean;
 }) {
   const [showForm, setShowForm] = useState(false);
+  const [wearableBusy, setWearableBusy] = useState(false);
+  const [wearableMessage, setWearableMessage] = useState('');
+  const [connections, setConnections] = useState<OpenWearablesConnection[]>([]);
+  const [syncStatus, setSyncStatus] = useState(() => getNativeSyncStatus());
+
+  const refreshConnections = async () => {
+    try {
+      const result = await getWearableConnections(accessToken);
+      setConnections(result);
+      setSyncStatus(getNativeSyncStatus());
+    } catch (error) {
+      setWearableMessage(errorMessage(error));
+    }
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    void getWearableConnections(accessToken).then((result) => {
+      if (mounted) {
+        setConnections(result);
+        setSyncStatus(getNativeSyncStatus());
+      }
+    }).catch(() => undefined);
+
+    const subscription = Linking.addEventListener('url', ({ url }) => {
+      if (!url.startsWith('healthlog://wearables/callback')) return;
+      let status = '';
+      let message = '';
+      try {
+        const parsed = new URL(url);
+        status = parsed.searchParams.get('status') ?? '';
+        message = parsed.searchParams.get('message') ?? '';
+      } catch {
+        status = 'error';
+      }
+      if (status === 'success') {
+        setWearableMessage('Google Health connected. Its first data sync is running in the background.');
+        void refreshConnections();
+      } else {
+        setWearableMessage(message || 'Google Health connection was not completed.');
+      }
+    });
+
+    Linking.getInitialURL().then((url) => {
+      if (url?.startsWith('healthlog://wearables/callback')) {
+        void getWearableConnections(accessToken).then((result) => {
+          if (mounted) setConnections(result);
+        }).catch(() => undefined);
+      }
+    }).catch(() => undefined);
+
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [accessToken]);
+
+  const connectNative = async () => {
+    setWearableBusy(true);
+    setWearableMessage('');
+    try {
+      const status = await connectNativeHealthSource(accessToken);
+      setSyncStatus(status);
+      setWearableMessage('Device connected. Your selected activity data will sync in the background.');
+      await refreshConnections();
+    } catch (error) {
+      setWearableMessage(errorMessage(error));
+    } finally {
+      setWearableBusy(false);
+    }
+  };
+
+  const connectGoogleHealth = () => {
+    Alert.alert(
+      'Connect Fitbit & Google Health',
+      'SutoWellnessAI will read the activity, workout and wellbeing data available from your Google Health account. Google may require you to link your Fitbit account to your personal Google Account first. You can disconnect at any time.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Continue', onPress: async () => {
+          setWearableBusy(true);
+          setWearableMessage('');
+          try {
+            const url = await connectGoogleHealthAccount(accessToken);
+            await Linking.openURL(url);
+          } catch (error) {
+            setWearableMessage(errorMessage(error));
+          } finally {
+            setWearableBusy(false);
+          }
+        } },
+      ],
+    );
+  };
+
+  const disconnectProvider = (provider: string) => {
+    Alert.alert(
+      'Disconnect wearable source?',
+      'This stops future syncs from this source. Data already imported into your private HealthLog stays in your account. You can reconnect later.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Disconnect', style: 'destructive', onPress: async () => {
+          setWearableBusy(true);
+          try {
+            if (provider === 'apple' || provider === 'health_connect') {
+              await disconnectNativeHealthSource();
+            } else {
+              await disconnectGoogleHealthAccount(accessToken);
+            }
+            setWearableMessage('The source has been disconnected.');
+            await refreshConnections();
+          } catch (error) {
+            setWearableMessage(errorMessage(error));
+          } finally {
+            setWearableBusy(false);
+          }
+        } },
+      ],
+    );
+  };
+
+  const importSynced = async () => {
+    setWearableBusy(true);
+    setWearableMessage('');
+    try {
+      const records = await fetchSyncedWorkouts(accessToken, 30);
+      const count = await onImportWearable(records);
+      setWearableMessage(count > 0
+        ? count + ' new workout(s) imported and encrypted in your SutoWellnessAI account.'
+        : 'No new workouts found in the last 30 days.');
+      await refreshConnections();
+    } catch (error) {
+      setWearableMessage(errorMessage(error));
+    } finally {
+      setWearableBusy(false);
+    }
+  };
+
+  const nativeProvider = Platform.OS === 'ios' ? 'apple' : Platform.OS === 'android' ? 'health_connect' : '';
+  const nativeConnected = connections.some((item) => item.provider === nativeProvider && item.status === 'active');
+  const googleConnected = connections.some((item) => item.provider === 'google_health' && item.status === 'active');
   const [type, setType] = useState('Strength');
   const [duration, setDuration] = useState('45');
   const [intensity, setIntensity] = useState<'Light' | 'Moderate' | 'Vigorous'>('Moderate');
@@ -670,10 +834,49 @@ function WorkoutsScreen({
     <ScrollView contentContainerStyle={styles.screenContent} keyboardShouldPersistTaps="handled">
       <AppHeader title="Workouts" subtitle="Your movement, your way." />
       <View style={styles.greetingBlock}>
-        <Text style={styles.eyebrow}>PERSONAL ACTIVITY LOG</Text>
-        <Text style={styles.greeting}>Keep moving at your pace.</Text>
-        <Text style={styles.body}>Record your own sessions. No wearable or calorie estimates required.</Text>
+        <Text style={styles.eyebrow}>CONNECTED FITNESS</Text>
+        <Text style={styles.greeting}>Bring your watch data into SutoWellnessAI.</Text>
+        <Text style={styles.body}>Connect a device or Google Health account. SutoWellnessAI reads only the data types you approve, and never writes back to your health provider.</Text>
       </View>
+      <Card>
+        <Heading title="Apple Health / Apple Watch" />
+        <Text style={styles.cardSubtitle}>{Platform.OS === 'ios' ? (nativeConnected || syncStatus.isSyncActive ? 'Connected on this iPhone' : 'Read workouts, steps, active energy and sleep with your permission.') : 'Connect from the SutoWellnessAI iOS app.'}</Text>
+        {Platform.OS === 'ios' ? (
+          <View style={styles.buttonRow}>
+            <Button title={nativeConnected || syncStatus.isSyncActive ? 'Connected' : 'Connect Apple Health'} onPress={connectNative} busy={wearableBusy} disabled={nativeConnected || syncStatus.isSyncActive} />
+            {nativeConnected || syncStatus.isSyncActive ? <Button title="Disconnect" onPress={() => disconnectProvider('apple')} secondary busy={wearableBusy} /> : null}
+          </View>
+        ) : <Text style={styles.smallNote}>Available in the iOS app.</Text>}
+      </Card>
+      <Card>
+        <Heading title="Android Health Connect" />
+        <Text style={styles.cardSubtitle}>{Platform.OS === 'android' ? (nativeConnected || syncStatus.isSyncActive ? 'Connected on this Android device' : 'Connect compatible Android watches and activity apps through Health Connect.') : 'Connect from the SutoWellnessAI Android app.'}</Text>
+        {Platform.OS === 'android' ? (
+          <View style={styles.buttonRow}>
+            <Button title={nativeConnected || syncStatus.isSyncActive ? 'Connected' : 'Connect Health Connect'} onPress={connectNative} busy={wearableBusy} disabled={nativeConnected || syncStatus.isSyncActive} />
+            {nativeConnected || syncStatus.isSyncActive ? <Button title="Disconnect" onPress={() => disconnectProvider('health_connect')} secondary busy={wearableBusy} /> : null}
+          </View>
+        ) : <Text style={styles.smallNote}>Available in the Android app.</Text>}
+      </Card>
+      <Card>
+        <Heading title="Fitbit & Pixel Watch" />
+        <Text style={styles.cardSubtitle}>{googleConnected ? 'Google Health account connected' : 'Connect through Google Health. Fitbit data is available after your Fitbit account is linked to your personal Google Account.'}</Text>
+        <View style={styles.buttonRow}>
+          {googleConnected ? (
+            <Button title="Disconnect Google Health" onPress={() => disconnectProvider('google_health')} secondary busy={wearableBusy} />
+          ) : (
+            <Button title="Connect Fitbit / Pixel Watch" onPress={connectGoogleHealth} busy={wearableBusy} />
+          )}
+        </View>
+      </Card>
+      <Card>
+        <Heading title="Sync status" />
+        <Text style={styles.cardSubtitle}>{syncStatus.isSyncing ? 'Initial workout and activity upload is in progress.' : syncStatus.initialExportDone ? 'Initial device sync is complete.' : 'Connect a device to start its first sync.'}</Text>
+        <Text style={styles.cardFootnote}>Uploaded records this session: {syncStatus.sentCount} · Data groups complete: {syncStatus.completedTypes}</Text>
+        <Button title="Import synced workouts" onPress={importSynced} busy={wearableBusy} />
+        {wearableMessage ? <Text style={styles.wearableMessage}>{wearableMessage}</Text> : null}
+        <Text style={styles.smallNote}>Only workouts, steps, walking/running distance, active energy and sleep are requested in this release. Background timing is controlled by iOS or Android and may vary with battery and device settings.</Text>
+      </Card>
       <View style={styles.workoutSummary}>
         <View><Text style={styles.whiteEyebrow}>LAST 7 DAYS</Text><Text style={styles.workoutTotal}>{prettyHours(total)}</Text><Text style={styles.whiteSub}>Recorded activity time</Text></View>
         <View style={styles.workoutSummarySide}><Text style={styles.workoutCount}>{week.length}</Text><Text style={styles.whiteSub}>sessions</Text></View>
@@ -705,6 +908,7 @@ function WorkoutsScreen({
             </View>
             <Text style={styles.workoutDuration}>{prettyHours(item.durationMinutes)}</Text>
           </View>
+          {item.source ? <Text style={styles.cardSubtitle}>Source · {item.source.replace(/_/g, ' ')}</Text> : null}
           {item.distanceKm ? <Text style={styles.cardSubtitle}>Distance · {item.distanceKm} km</Text> : null}
           {item.notes ? <Text style={styles.noteText}>{item.notes}</Text> : null}
           <Text onPress={() => Alert.alert('Delete workout?', 'This permanently removes this workout entry.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(item.id) }])} style={styles.deleteLink}>Delete entry</Text>
@@ -853,6 +1057,21 @@ export default function App() {
   const [appointments, setAppointments] = useState<AppointmentEntry[]>([]);
   const [saving, setSaving] = useState(false);
   const [unreadableCount, setUnreadableCount] = useState(0);
+
+  useEffect(() => {
+    configureOpenWearables();
+  }, []);
+  useEffect(() => {
+    if (!session?.access_token) return;
+    const subscription = OpenWearablesHealthSDK.addListener('onAuthError', async () => {
+      try {
+        await refreshNativeSdkTokens(session.access_token);
+      } catch {
+        setDataError('Your wearable connection needs to be renewed. Open Activity to reconnect.');
+      }
+    });
+    return () => subscription.remove();
+  }, [session?.access_token]);
 
   useEffect(() => {
     let mounted = true;
@@ -1074,6 +1293,72 @@ export default function App() {
     }
   };
 
+  const importWearableWorkouts = async (records: OpenWearablesWorkout[]) => {
+    if (!session || !vaultKey) return 0;
+    const normalized = records.map((record) => {
+      const startedAt = new Date(record.start_time);
+      const endedAt = new Date(record.end_time);
+      const durationSeconds = Number(record.duration_seconds) || Math.round((endedAt.getTime() - startedAt.getTime()) / 1000);
+      const provider = String(record.source?.provider || 'wearable').toLowerCase();
+      const source = provider === 'apple' ? 'apple_health'
+        : provider === 'health_connect' ? 'health_connect'
+        : provider === 'google_health' ? 'google_health'
+        : provider;
+      return {
+        id: record.id,
+        source,
+        sourceStartedAt: startedAt.toISOString(),
+        type: record.type || 'Other',
+        durationMinutes: Math.max(1, Math.round(durationSeconds / 60)),
+        distanceKm: Number(record.distance_meters) > 0 ? Number(record.distance_meters) / 1000 : undefined,
+        intensity: record.intensity === 'low' ? 'Light' as const : record.intensity === 'high' ? 'Vigorous' as const : 'Moderate' as const,
+        notes: record.name ? String(record.name) : 'Imported from ' + source.replace(/_/g, ' ') + '.',
+        date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(startedAt),
+      };
+    }).filter((record) => Number.isFinite(Date.parse(record.sourceStartedAt)) && record.durationMinutes > 0 && record.durationMinutes <= 720);
+    const unique = normalized.filter((record) => !workouts.some((existing) => {
+      const sameSourceRecord = existing.source === record.source && existing.sourceRecordId === record.id;
+      const sameSession = existing.sourceStartedAt
+        && Math.abs(Date.parse(existing.sourceStartedAt) - Date.parse(record.sourceStartedAt)) <= 60_000
+        && existing.durationMinutes === record.durationMinutes;
+      return Boolean(sameSourceRecord || sameSession);
+    }));
+    if (unique.length === 0) return 0;
+
+    setSaving(true);
+    const saved: WorkoutEntry[] = [];
+    try {
+      for (const record of unique.slice(0, 100)) {
+        const value: WorkoutPayload = {
+          type: record.type,
+          durationMinutes: record.durationMinutes,
+          intensity: record.intensity,
+          ...(record.distanceKm ? { distanceKm: record.distanceKm } : {}),
+          notes: record.notes,
+          source: record.source,
+          sourceRecordId: record.id,
+          sourceStartedAt: record.sourceStartedAt,
+        };
+        const encrypted = await encryptPayload(session.user.id, vaultKey, 'workout', value);
+        const { data, error } = await supabase.rpc('healthlog_save_workout', {
+          p_activity_date: record.date,
+          p_ciphertext: encrypted.ciphertext,
+          p_iv: encrypted.iv,
+          p_tag: encrypted.tag,
+        });
+        if (error) throw error;
+        saved.push({ ...value, id: data, date: record.date, createdAt: new Date().toISOString() });
+      }
+      setWorkouts((current) => [...saved, ...current]);
+      return saved.length;
+    } catch (error) {
+      if (saved.length) setWorkouts((current) => [...saved, ...current]);
+      throw error;
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const deleteRecord = async (kind: 'wellness' | 'medication' | 'workout', id: string) => {
     const { error } = await supabase.rpc('healthlog_delete_my_record', { p_kind: kind, p_id: id });
     if (error) {
@@ -1128,6 +1413,18 @@ export default function App() {
           onPress: async () => {
             if (!session) return;
             try {
+              // Remove the linked wearable profile first so that connected
+              // cloud providers, tokens and imported wearable data are erased
+              // before the SutoHealth account's local logs are withdrawn.
+              if (OpenWearablesHealthSDK.isSessionValid()) {
+                await disconnectNativeHealthSource();
+              }
+              const wearableResponse = await fetch(WELLNESS_API_BASE_URL + '/api/my-health/wearables/account', {
+                method: 'DELETE',
+                headers: { Authorization: 'Bearer ' + session.access_token },
+              });
+              const wearableResult = await wearableResponse.json().catch(() => ({}));
+              if (!wearableResponse.ok) throw new Error(wearableResult.error || 'Wearable data could not be deleted.');
               const { error } = await supabase.rpc('healthlog_withdraw_consent_and_clear_data', { p_policy_version: POLICY_VERSION });
               if (error) throw error;
               await clearVaultKey(session.user.id);
@@ -1143,8 +1440,20 @@ export default function App() {
   };
 
   const signOut = async () => {
+    let wearableWarning = '';
+    if (OpenWearablesHealthSDK.isSessionValid()) {
+      try {
+        await disconnectNativeHealthSource();
+      } catch {
+        wearableWarning = ' Device sync may need to be stopped manually in your device settings.';
+      }
+    }
     const { error } = await supabase.auth.signOut();
-    if (error) Alert.alert('Sign out failed', error.message);
+    if (error) {
+      Alert.alert('Sign out failed', error.message);
+      return;
+    }
+    if (wearableWarning) Alert.alert('Signed out', 'You have been signed out.' + wearableWarning);
   };
 
   const refreshAppointments = async () => {
@@ -1175,7 +1484,7 @@ export default function App() {
             {activeTab === 'Home' && <HomeScreen name={displayName} wellness={wellness} medications={medications} workouts={workouts} setTab={setActiveTab} />}
             {activeTab === 'Wellness' && <WellnessScreen entries={wellness} onSave={saveWellness} saving={saving} />}
             {activeTab === 'Medication' && <MedicationScreen medications={medications} onAdd={addMedication} onDose={logMedicationDose} onDelete={(id) => deleteRecord('medication', id)} busy={saving} />}
-            {activeTab === 'Workouts' && <WorkoutsScreen workouts={workouts} onAdd={addWorkout} onDelete={(id) => deleteRecord('workout', id)} busy={saving} />}
+            {activeTab === 'Workouts' && <WorkoutsScreen workouts={workouts} onAdd={addWorkout} onDelete={(id) => deleteRecord('workout', id)} onImportWearable={importWearableWorkouts} accessToken={session.access_token} busy={saving} />}
             {activeTab === 'Appointments' && <AppointmentsScreen appointments={appointments} onRefresh={refreshAppointments} refreshing={false} />}
             {activeTab === 'Profile' && <ProfileScreen name={displayName} email={session.user.email ?? ''} onSaveName={saveProfileName} onExport={exportData} onClear={clearData} onSignOut={signOut} saving={profileSaving} />}
           </View>
@@ -1187,6 +1496,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  wearableMessage: { color: C.darkTerracotta, fontSize: 11, lineHeight: 17, marginTop: 10 },
+
   safe: { flex: 1, backgroundColor: C.background },
   appShell: { flex: 1, backgroundColor: C.background },
   appBody: { flex: 1 },

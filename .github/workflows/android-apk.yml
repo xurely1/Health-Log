@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/open-wearables-integration
     paths:
       - 'HealthLog_Codespaces_Repair_v0.4.zip'
       - '.github/workflows/android-apk.yml'
@@ -57,6 +58,7 @@ jobs:
           mkdir -p src/lib
           cp mobile/src/lib/supabase.ts src/lib/supabase.ts
           cp mobile/src/lib/vault.ts src/lib/vault.ts
+          cp mobile/src/lib/open-wearables.ts src/lib/open-wearables.ts
           # React Native 0.89's StatusBar typings do not accept backgroundColor.
           sed -i 's/ backgroundColor={C.background}//g' App.tsx
           node <<'NODE'
@@ -81,7 +83,9 @@ jobs:
           test -f assets/adaptive-foreground.png
 
       - name: Install JavaScript dependencies
-        run: npm install --no-audit --no-fund
+        run: |
+          npm install --no-audit --no-fund
+          npm install --save "open-wearables@git+https://github.com/the-momentum/open-wearables-react-native-sdk#d28baa2731d15b68b8ba7050b9aa0477f2df3897" --no-audit --no-fund
 
       - name: Align packages to Expo SDK 59 beta
         run: |
@@ -109,11 +113,37 @@ jobs:
           NODE
           npm ls expo expo-modules-core react react-native react-native-safe-area-context typescript --depth=1
 
+      - name: Compile Open Wearables Expo module
+        run: |
+          npm install --no-save expo-module-scripts@^56.0.8 --no-audit --no-fund
+          npm --prefix node_modules/open-wearables run build
+
       - name: Type-check application
         run: npm run typecheck
 
+      - name: Publish Open Wearables Android SDK to Maven Local
+        run: |
+          git clone --depth 1 --branch v0.13.3 https://github.com/the-momentum/open_wearables_android_sdk.git open-wearables-android-sdk
+          cd open-wearables-android-sdk
+          chmod +x gradlew
+          ./gradlew publishToMavenLocal --no-daemon
+
       - name: Generate native Android project
         run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Add Maven Local for Open Wearables Android SDK
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const file = 'android/build.gradle';
+          let gradle = fs.readFileSync(file, 'utf8');
+          if (!gradle.includes('mavenLocal()')) {
+            gradle = gradle.replace(/allprojects\s*\{\s*repositories\s*\{/, match => match + '\n        mavenLocal()');
+          }
+          if (!gradle.includes('mavenLocal()')) throw new Error('Could not configure Maven Local.');
+          fs.writeFileSync(file, gradle);
+          NODE
+          grep -n -A5 'allprojects' android/build.gradle
 
       - name: Embed JavaScript bundle in debug APK
         run: |
