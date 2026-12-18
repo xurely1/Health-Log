@@ -33,6 +33,26 @@ Workout entries are stored in the existing encrypted `patient_portal.activity_lo
 
 The app displays a seven-day duration chart, total activity time, session count and workout history. Users can delete individual workout entries.
 
+## Connected wearable sources (native build)
+
+The native Expo app includes read-only workout import paths for:
+- **Apple Health / Apple Watch:** HealthKit workout sessions on iOS.
+- **Android watches:** Exercise sessions and distance summaries from Health Connect.
+- **Fitbit / Pixel Watch:** Google Health API workout sessions through a server-side Google OAuth connection.
+
+Imported sessions keep their provider and source-record identifiers, are deduplicated where the same session is returned by more than one provider, and are encrypted with the existing on-device vault before being saved. Only workout sessions and their available distance summaries are imported in this first release. Sleep, heart-rate, GPS-route and clinical data are not requested.
+
+Sync is user-initiated while the app is open. There is no background wearable polling. Native readers require a rebuilt app; Expo Go and the website PWA cannot provide these native APIs.
+
+Google Health uses a server-side OAuth client and encrypted refresh-token storage on the SutoWellnessAI API. Configure `GOOGLE_HEALTH_CLIENT_ID`, `GOOGLE_HEALTH_CLIENT_SECRET`, `GOOGLE_HEALTH_REDIRECT_URI` and `GOOGLE_HEALTH_TOKEN_ENCRYPTION_KEY` in the Vercel server environment. Never put those credentials in the mobile app or any `NEXT_PUBLIC_*` variable. The redirect URI must exactly match the Google Cloud OAuth client.
+
+### Provider release prerequisites
+
+- **Apple Health:** Enable HealthKit for bundle ID `com.sutohealth.healthlog` in the Apple Developer account, sign an iOS build with the HealthKit entitlement, and verify permissions on a physical iPhone.
+- **Health Connect:** Use Android API level 26 or newer, verify the Health Connect app/framework on the test device, and submit the matching data-access declaration in Play Console before public distribution.
+- **Google Health:** Create a Google Cloud project, enable Google Health API, create a Web Server OAuth client, add the callback URI and personal Google Account test users, and complete Google's required OAuth/security review before a public rollout. Users must link the same personal Google Account in the Google Health app before connecting.
+- **Validation:** Confirm grant, deny, revoke, reconnect, duplicate-import, disconnect, account-switch and data-deletion paths on real devices. Do not label a provider connected until an authenticated read succeeds.
+
 ## Privacy and product boundaries
 
 HealthLog is a personal organiser. It is **not** an electronic medical record, clinical information system, diagnostic or treatment platform, e-prescribing service or telemedicine consultation platform.
