@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 
 export type WearableProvider = "apple_health" | "health_connect" | "google_health";
-export type ImportedWearout = {
+export type ImportedWorkout = {
   source: WearableProvider;
   sourceRecordId: string;
   type: string;
@@ -35,7 +35,7 @@ function makeRecord(input: {
   end: string;
   distanceMeters?: number;
   source: WearableProvider;
-}): ImportedWearout | null {
+}): ImportedWorkout | null {
   if (!input.id || !input.start || !input.end) return null;
   const durationMinutes = minutesBetween(input.start, input.end);
   if (!durationMinutes || durationMinutes > 720) return null;
@@ -52,7 +52,7 @@ function makeRecord(input: {
   };
 }
 
-export async function readAppleHealthWorkouts(days = 30): Promise<ImportedWearout[]> {
+export async function readAppleHealthWorkouts(days = 30): Promise<ImportedWorkout[]> {
   if (Platform.OS !== "ios") throw new Error("Apple Health is available only in the iOS app.");
   const imported = require("react-native-health");
   const AppleHealthKit = imported.default ?? imported;
@@ -88,10 +88,10 @@ export async function readAppleHealthWorkouts(days = 30): Promise<ImportedWearou
       id, type: sample.activityName ?? sample.workoutActivityType,
       start, end, distanceMeters, source: "apple_health",
     });
-  }).filter((item): item is ImportedWearout => Boolean(item));
+  }).filter((item): item is ImportedWorkout => Boolean(item));
 }
 
-export async function readHealthConnectWorkouts(days = 30): Promise<ImportedWearout[]> {
+export async function readHealthConnectWorkouts(days = 30): Promise<ImportedWorkout[]> {
   if (Platform.OS !== "android") throw new Error("Health Connect is available only in the Android app.");
   const healthConnect = require("react-native-health-connect");
   const initialized = await healthConnect.initialize();
@@ -127,7 +127,7 @@ export async function readHealthConnectWorkouts(days = 30): Promise<ImportedWear
       id, type: record.exerciseType ?? record.title,
       start, end, source: "health_connect",
     });
-  }).filter((item: ImportedWearout | null): item is ImportedWearout => Boolean(item));
+  }).filter((item: ImportedWorkout | null): item is ImportedWorkout => Boolean(item));
 }
 
 export async function connectGoogleHealth(apiBaseUrl: string, accessToken: string) {
@@ -155,7 +155,7 @@ export async function getGoogleHealthStatus(apiBaseUrl: string, accessToken: str
   return result as { connected: boolean; lastSyncedAt?: string | null };
 }
 
-export async function syncGoogleHealthWorkouts(apiBaseUrl: string, accessToken: string, days = 30): Promise<ImportedWearout[]> {
+export async function syncGoogleHealthWorkouts(apiBaseUrl: string, accessToken: string, days = 30): Promise<ImportedWorkout[]> {
   const response = await fetch(apiBaseUrl + "/api/my-health/google-health/sync", {
     method: "POST",
     headers: {
@@ -173,7 +173,7 @@ export async function syncGoogleHealthWorkouts(apiBaseUrl: string, accessToken: 
     end: new Date(new Date(item.startedAt).getTime() + Number(item.durationMinutes) * 60000).toISOString(),
     distanceMeters: Number(item.distanceKm) * 1000,
     source: "google_health",
-  })).filter((item: ImportedWearout | null): item is ImportedWearout => Boolean(item));
+  })).filter((item: ImportedWorkout | null): item is ImportedWorkout => Boolean(item));
 }
 
 export async function disconnectGoogleHealth(apiBaseUrl: string, accessToken: string) {
