@@ -85,7 +85,7 @@ jobs:
       - name: Install JavaScript dependencies
         run: |
           npm install --no-audit --no-fund
-          npm install --save "open-wearables@git+https://github.com/the-momentum/open-wearables-react-native-sdk#main" --no-audit --no-fund
+          npm install --save "open-wearables@git+https://github.com/the-momentum/open-wearables-react-native-sdk#d28baa2731d15b68b8ba7050b9aa0477f2df3897" --no-audit --no-fund
 
       - name: Align packages to Expo SDK 59 beta
         run: |
