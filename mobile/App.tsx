@@ -1413,6 +1413,18 @@ export default function App() {
           onPress: async () => {
             if (!session) return;
             try {
+              // Remove the linked wearable profile first so that connected
+              // cloud providers, tokens and imported wearable data are erased
+              // before the SutoHealth account's local logs are withdrawn.
+              if (OpenWearablesHealthSDK.isSessionValid()) {
+                await disconnectNativeHealthSource();
+              }
+              const wearableResponse = await fetch(WELLNESS_API_BASE_URL + '/api/my-health/wearables/account', {
+                method: 'DELETE',
+                headers: { Authorization: 'Bearer ' + session.access_token },
+              });
+              const wearableResult = await wearableResponse.json().catch(() => ({}));
+              if (!wearableResponse.ok) throw new Error(wearableResult.error || 'Wearable data could not be deleted.');
               const { error } = await supabase.rpc('healthlog_withdraw_consent_and_clear_data', { p_policy_version: POLICY_VERSION });
               if (error) throw error;
               await clearVaultKey(session.user.id);
@@ -1428,8 +1440,20 @@ export default function App() {
   };
 
   const signOut = async () => {
+    let wearableWarning = '';
+    if (OpenWearablesHealthSDK.isSessionValid()) {
+      try {
+        await disconnectNativeHealthSource();
+      } catch {
+        wearableWarning = ' Device sync may need to be stopped manually in your device settings.';
+      }
+    }
     const { error } = await supabase.auth.signOut();
-    if (error) Alert.alert('Sign out failed', error.message);
+    if (error) {
+      Alert.alert('Sign out failed', error.message);
+      return;
+    }
+    if (wearableWarning) Alert.alert('Signed out', 'You have been signed out.' + wearableWarning);
   };
 
   const refreshAppointments = async () => {
