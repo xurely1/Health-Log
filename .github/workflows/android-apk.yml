@@ -113,6 +113,11 @@ jobs:
           NODE
           npm ls expo expo-modules-core react react-native react-native-safe-area-context typescript --depth=1
 
+      - name: Compile Open Wearables Expo module
+        run: |
+          npm install --no-save expo-module-scripts@^56.0.8 --no-audit --no-fund
+          npm --prefix node_modules/open-wearables run build
+
       - name: Type-check application
         run: npm run typecheck
 
