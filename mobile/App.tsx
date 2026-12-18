@@ -86,6 +86,7 @@ type WorkoutPayload = {
   notes: string;
   source?: 'manual' | 'apple_health' | 'health_connect' | 'google_health';
   sourceRecordId?: string;
+  sourceStartedAt?: string;
 };
 type WorkoutEntry = WorkoutPayload & { id: string; date: string; createdAt: string };
 type DoseEntry = { id: string; medication_id: string; scheduled_for: string; outcome: 'taken' | 'skipped'; logged_at: string };
@@ -868,6 +869,7 @@ function WorkoutsScreen({
             </View>
             <Text style={styles.workoutDuration}>{prettyHours(item.durationMinutes)}</Text>
           </View>
+          {item.source ? <Text style={styles.cardSubtitle}>Source · {item.source === 'apple_health' ? 'Apple Health' : item.source === 'health_connect' ? 'Health Connect' : item.source === 'google_health' ? 'Google Health' : 'Manual entry'}</Text> : null}
           {item.distanceKm ? <Text style={styles.cardSubtitle}>Distance · {item.distanceKm} km</Text> : null}
           {item.notes ? <Text style={styles.noteText}>{item.notes}</Text> : null}
           <Text onPress={() => Alert.alert('Delete workout?', 'This permanently removes this workout entry.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => onDelete(item.id) }])} style={styles.deleteLink}>Delete entry</Text>
@@ -1240,7 +1242,13 @@ export default function App() {
   const importWearableWorkouts = async (records: ImportedWorkout[]) => {
     if (!session || !vaultKey) return 0;
     const unique = records.filter((record) =>
-      !workouts.some((existing) => existing.source === record.source && existing.sourceRecordId === record.sourceRecordId)
+      !workouts.some((existing) => {
+        const sameSourceRecord = existing.source === record.source && existing.sourceRecordId === record.sourceRecordId;
+        const sameSessionAcrossProviders = existing.sourceStartedAt
+          && Math.abs(Date.parse(existing.sourceStartedAt) - Date.parse(record.startedAt)) <= 60_000
+          && existing.durationMinutes === record.durationMinutes;
+        return Boolean(sameSourceRecord || sameSessionAcrossProviders);
+      })
     );
     if (unique.length === 0) return 0;
     setSaving(true);
@@ -1252,9 +1260,10 @@ export default function App() {
           durationMinutes: record.durationMinutes,
           intensity: 'Moderate',
           ...(record.distanceKm ? { distanceKm: record.distanceKm } : {}),
-          notes: record.notes,
+          notes: record.notes + ' Effort level was not supplied by the connected provider.',
           source: record.source,
           sourceRecordId: record.sourceRecordId,
+          sourceStartedAt: record.startedAt,
         };
         const encrypted = await encryptPayload(session.user.id, vaultKey, 'workout', value);
         const { data, error } = await supabase.rpc('healthlog_save_workout', {
