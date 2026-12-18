@@ -103,7 +103,10 @@ export async function readHealthConnectWorkouts(days = 30): Promise<ImportedWork
     throw new Error("Health Connect is not available. Update Android or install Health Connect to continue.");
   }
 
-  const permissions = [{ accessType: "read", recordType: "ExerciseSession" }];
+  const permissions = [
+    { accessType: "read", recordType: "ExerciseSession" },
+    { accessType: "read", recordType: "Distance" },
+  ];
   const granted = await healthConnect.requestPermission(permissions);
   if (!granted?.some((item: any) => item.accessType === "read" && item.recordType === "ExerciseSession")) {
     throw new Error("Read permission for workouts was not granted in Health Connect.");
@@ -111,21 +114,29 @@ export async function readHealthConnectWorkouts(days = 30): Promise<ImportedWork
 
   const endTime = new Date();
   const startTime = new Date(endTime.getTime() - days * 24 * 60 * 60 * 1000);
-  const response = await healthConnect.readRecords("ExerciseSession", {
-    timeRangeFilter: {
-      operator: "between",
-      startTime: startTime.toISOString(),
-      endTime: endTime.toISOString(),
-    },
-  });
-  const records = response?.records ?? response?.result ?? [];
-  return records.map((record: any, index: number) => {
+  const timeRangeFilter = {
+    operator: "between",
+    startTime: startTime.toISOString(),
+    endTime: endTime.toISOString(),
+  };
+  const [sessionResponse, distanceResponse] = await Promise.all([
+    healthConnect.readRecords("ExerciseSession", { timeRangeFilter }),
+    healthConnect.readRecords("Distance", { timeRangeFilter }).catch(() => ({ records: [] })),
+  ]);
+  const sessions = sessionResponse?.records ?? sessionResponse?.result ?? [];
+  const distances = distanceResponse?.records ?? distanceResponse?.result ?? [];
+  return sessions.map((record: any, index: number) => {
     const start = record.startTime;
     const end = record.endTime;
+    const startMs = Date.parse(start);
+    const endMs = Date.parse(end);
+    const distanceMeters = distances
+      .filter((item: any) => Date.parse(item.startTime) >= startMs && Date.parse(item.endTime) <= endMs)
+      .reduce((sum: number, item: any) => sum + Number(item.distance?.inMeters ?? 0), 0);
     const id = String(record.metadata?.id ?? record.metadata?.clientRecordId ?? (String(start) + "|" + String(end) + "|" + index));
     return makeRecord({
       id, type: record.exerciseType ?? record.title,
-      start, end, source: "health_connect",
+      start, end, distanceMeters, source: "health_connect",
     });
   }).filter((item: ImportedWorkout | null): item is ImportedWorkout => Boolean(item));
 }
