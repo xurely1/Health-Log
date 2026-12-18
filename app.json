@@ -21,7 +21,8 @@
       },
       "allowBackup": false,
       "permissions": [
-        "android.permission.health.READ_EXERCISE"
+        "android.permission.health.READ_EXERCISE",
+        "android.permission.health.READ_DISTANCE"
       ]
     },
     "extra": {
