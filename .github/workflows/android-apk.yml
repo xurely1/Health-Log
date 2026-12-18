@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - feature/open-wearables-integration
     paths:
       - 'HealthLog_Codespaces_Repair_v0.4.zip'
       - '.github/workflows/android-apk.yml'
@@ -129,7 +130,7 @@ jobs:
           const file = 'android/build.gradle';
           let gradle = fs.readFileSync(file, 'utf8');
           if (!gradle.includes('mavenLocal()')) {
-            gradle = gradle.replace(/allprojects\\s*\\{\\s*repositories\\s*\\{/, match => match + '\\n        mavenLocal()');
+            gradle = gradle.replace(/allprojects\s*\{\s*repositories\s*\{/, match => match + '\n        mavenLocal()');
           }
           if (!gradle.includes('mavenLocal()')) throw new Error('Could not configure Maven Local.');
           fs.writeFileSync(file, gradle);
