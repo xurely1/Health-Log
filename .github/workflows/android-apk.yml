@@ -1,4 +1,4 @@
-name: Build HealthLog Android APK
+name: Build SutoWellnessAI Android APK
 
 on:
   workflow_dispatch:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build installable Android APK
+    name: Build downloadable SutoWellnessAI Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -149,10 +149,10 @@ jobs:
           unzip -l "$APK" | grep 'assets/index.android.bundle'
           sha256sum "$APK"
 
-      - name: Upload APK as workflow artifact
+      - name: Publish downloadable SutoWellnessAI APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: HealthLog-Android-APK
+          name: SutoWellnessAI-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
@@ -161,15 +161,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="healthlog-test-$GITHUB_RUN_NUMBER"
+          TAG="sutowellnessai-android-$GITHUB_RUN_NUMBER"
           gh release create "$TAG" android/app/build/outputs/apk/debug/app-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
-            --title "HealthLog standalone Android APK #$GITHUB_RUN_NUMBER" \
-            --notes "Standalone HealthLog Android test APK built from commit $GITHUB_SHA. The JavaScript bundle is embedded; no Metro server is required. The app uses Supabase phone OTP and account-backed, client-encrypted personal wellness, medication tracker and workout records. Phone OTP delivery requires the SutoHealth Supabase Auth SMS provider to be configured. Appointment history is booking metadata only. No clinical records, diagnoses, prescriptions or medical documents are supported." \
+            --title "SutoWellnessAI by SutoHealth — Android APK #$GITHUB_RUN_NUMBER" \
+            --notes "Downloadable SutoWellnessAI by SutoHealth Android APK built from commit $GITHUB_SHA. The JavaScript bundle is embedded; no Metro server is required. The app uses Supabase phone OTP and account-backed, client-encrypted personal wellness, medication tracker and workout records. Phone OTP delivery requires the SutoHealth Supabase Auth SMS provider to be configured. Appointment history is booking metadata only. No clinical records, diagnoses, prescriptions or medical documents are supported." \
             --prerelease
           echo "APK_RELEASE_URL=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)" >> "$GITHUB_ENV"
 
       - name: Show APK download link
         run: |
           echo "APK release: $APK_RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "Standalone account-backed app: Supabase email OTP, encrypted personal logs, workouts and booking metadata. Configure the Magic Link email template to include {{ .Token }} and set up custom SMTP for general-user delivery." >> "$GITHUB_STEP_SUMMARY"
+          echo "SutoWellnessAI by SutoHealth: Supabase email OTP, encrypted personal logs, workouts and booking metadata. Configure the Magic Link email template to include {{ .Token }} and set up custom SMTP for general-user delivery." >> "$GITHUB_STEP_SUMMARY"
