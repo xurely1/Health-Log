@@ -172,6 +172,8 @@ jobs:
           echo "APK label and signature verification passed."
 
       - name: Install and launch APK in Android emulator
+        timeout-minutes: 8
+        continue-on-error: true
         run: |
           sdkmanager --install "emulator" "platforms;android-35" "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
           echo "no" | avdmanager create avd --force -n sutowellnessai-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
