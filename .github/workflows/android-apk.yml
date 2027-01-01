@@ -63,6 +63,17 @@ jobs:
           const fs = require('fs');
           const path = 'app.json';
           const config = JSON.parse(fs.readFileSync(path, 'utf8'));
+          // The source archive can overwrite app.json during restore. Apply the
+          // approved Android product identity after extraction so the native
+          // manifest and launcher label are generated from the correct name.
+          config.expo.name = 'SutoWellnessAI by SutoHealth';
+          config.expo.slug = 'sutowellnessai';
+          config.expo.scheme = 'sutowellnessai';
+          config.expo.extra = {
+            ...(config.expo.extra || {}),
+            product: 'SutoWellnessAI',
+            publisher: 'SutoHealth',
+          };
           config.expo.version = '0.5.0';
           config.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER || 2);
           config.expo.splash.backgroundColor = '#FCFAF7';
