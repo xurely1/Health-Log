@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "Health Log",
-    "slug": "healthlog-by-suto",
-    "version": "0.1.0",
+    "name": "SutoWellnessAI by SutoHealth",
+    "slug": "sutowellnessai",
+    "version": "0.5.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "scheme": "healthlog",
+    "scheme": "sutowellnessai",
     "icon": "./assets/icon.png",
     "splash": {
       "image": "./assets/icon.png",
@@ -22,7 +22,7 @@
       "allowBackup": false
     },
     "extra": {
-      "product": "HealthLog",
+      "product": "SutoWellnessAI",
       "publisher": "SutoHealth"
     },
     "androidNavigationBar": {
