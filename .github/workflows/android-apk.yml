@@ -160,6 +160,46 @@ jobs:
           unzip -l "$APK" | grep 'assets/index.android.bundle'
           sha256sum "$APK"
 
+      - name: Verify APK label and signing certificate
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          APP_LABEL="$("$AAPT" dump badging "$APK" | sed -n "s/^application-label:'\\(.*\\)'$/\\1/p" | head -1)"
+          echo "APK launcher label: $APP_LABEL"
+          test "$APP_LABEL" = "SutoWellnessAI by SutoHealth"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          echo "APK label and signature verification passed."
+
+      - name: Install and launch APK in Android emulator
+        run: |
+          sdkmanager --install "emulator" "platforms;android-35" "build-tools;35.0.0" "system-images;android-35;google_apis;x86_64"
+          echo "no" | avdmanager create avd --force -n sutowellnessai-ci -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          emulator -avd sutowellnessai-ci -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-metrics -wipe-data > /tmp/sutowellnessai-emulator.log 2>&1 &
+          adb wait-for-device
+          BOOTED=""
+          for i in $(seq 1 90); do
+            BOOTED="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')"
+            [ "$BOOTED" = "1" ] && break
+            sleep 4
+          done
+          test "$BOOTED" = "1"
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          AAPT="$ANDROID_HOME/build-tools/37.0.0/aapt"
+          APP_ID="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*$/\\1/p" | head -1)"
+          test -n "$APP_ID"
+          adb install -r "$APK"
+          adb shell monkey -p "$APP_ID" -c android.intent.category.LAUNCHER 1
+          sleep 15
+          adb shell uiautomator dump /sdcard/window.xml >/dev/null
+          adb pull /sdcard/window.xml /tmp/sutowellnessai-window.xml
+          grep -E "Your health, at your pace|YOUR PRIVATE WELLNESS SPACE|Send email verification code" /tmp/sutowellnessai-window.xml
+          if adb logcat -d -s AndroidRuntime:E | grep -q "FATAL EXCEPTION"; then
+            echo "Android runtime crash detected."
+            exit 1
+          fi
+          echo "Android emulator install and launch smoke test passed."
+
       - name: Publish downloadable SutoWellnessAI APK artifact
         uses: actions/upload-artifact@v4
         with:
